@@ -45,13 +45,17 @@ paths:
         - hearings
       summary: Search for hearings eligible for bulk resulting
       description: >-
-        Returns the allocated magistrates' enforcement hearings at a court that are
-        eligible for bulk resulting, one page at a time. Single-day hearings only.
+        Returns the allocated magistrates' enforcement hearings at a court on one
+        hearing date that are eligible for bulk resulting, one page at a time.
+        Single-day hearings only.
         Hearings already shared for the day, hearings with a court application and
         hearings already in flight in a bulk batch are excluded. Rows are sorted by
         hearing date, courtroom, then the displayed defendant's first name, and grouped by
-        hearing date and courtroom. The dates must lie between today and today plus
-        searchWindowDays (see GET /config).
+        hearing date and courtroom. The hearing date must be from today to today plus
+        searchWindowDays inclusive (see GET /config), where today is the current date in
+        the Europe/London time zone. Past hearings cannot be searched, and neither can
+        hearings beyond the window, which is 28 days (4 weeks) because of a current
+        limitation in the court calendar.
       parameters:
         - $ref: '#/components/parameters/CjscppuidHeader'
         - $ref: '#/components/parameters/CppclientcorrelationidHeader'
@@ -72,16 +76,11 @@ paths:
             type: string
             format: uuid
         - in: query
-          name: startDate
+          name: hearingDate
           required: true
-          description: First hearing date to include
-          schema:
-            type: string
-            format: date
-        - in: query
-          name: endDate
-          required: false
-          description: Last hearing date to include. Defaults to startDate.
+          description: >-
+            Hearing date to search. Must be from today to today plus searchWindowDays
+            inclusive (Europe/London).
           schema:
             type: string
             format: date
@@ -115,8 +114,8 @@ paths:
                 $ref: '#/components/schemas/HearingSearchResponse'
         '400':
           description: >-
-            Invalid filter, for example a start date in the past, an end date beyond
-            today plus searchWindowDays, or an end date before the start date
+            Invalid filter. A hearing date in the past or beyond today plus
+            searchWindowDays returns code HEARING_DATE_OUT_OF_RANGE.
           content:
             application/problem+json:
               schema:
@@ -409,7 +408,10 @@ components:
           type: integer
           format: int32
           minimum: 0
-          description: Number of days after today that a search may reach. Past dates cannot be searched.
+          description: >-
+            Number of days after today that a search may reach, inclusive. Past dates
+            cannot be searched. 28 (4 weeks) because of a current limitation in the
+            court calendar.
           example: 28
 
     Problem:
@@ -431,4 +433,4 @@ components:
           format: uri
         code:
           type: string
-          description: Machine-readable error code, for example TOO_MANY_RESULTS
+          description: Machine-readable error code, for example TOO_MANY_RESULTS or HEARING_DATE_OUT_OF_RANGE
