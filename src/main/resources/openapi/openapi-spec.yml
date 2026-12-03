@@ -4,22 +4,26 @@ info:
   title: Bulk Resulting for Enforcement API
   description: >-
     API for finding enforcement hearings that can be resulted together, and for the
-    settings the bulk resulting journey must follow. All paths are relative to the
-    service context path.
-  version: 0.1.0
+    settings the bulk resulting journey must follow. It also accepts a batch of hearings
+    to be resulted together, and lets support read batches. All paths are relative to
+    the service context path.
+  version: 0.0.0
   contact:
-    email: no-reply@hmcts.com
+    name: HMCTS
+    url: 'https://github.com/hmcts/api-cp-crime-results-bulkresulting'
   license:
     name: MIT
     url: 'https://opensource.org/licenses/MIT'
 
 tags:
   - name: root
-    description: Service root
+    description: Service root, a legacy greeting retained from the service template
   - name: hearings
     description: Search for hearings eligible for bulk resulting
   - name: config
     description: Settings the bulk resulting journey must follow
+  - name: batches
+    description: Submit a batch for bulk resulting and read batches
 
 paths:
   /:
@@ -28,7 +32,10 @@ paths:
       tags:
         - root
       summary: Root endpoint
-      description: Returns a simple greeting, used to check the service is up
+      description: >-
+        Returns a fixed greeting. Retained from the service template so that existing
+        callers keep working; it is not a health check. The service's health, liveness
+        and readiness endpoints are operational and outside this contract.
       responses:
         '200':
           description: OK
@@ -47,27 +54,34 @@ paths:
       description: >-
         Returns the allocated magistrates' enforcement hearings at a court on one
         hearing date that are eligible for bulk resulting, one page at a time.
-        Single-day hearings only.
-        Hearings already shared for the day, hearings with a court application and
-        hearings already in flight in a bulk batch are excluded. Rows are sorted by
-        hearing date, courtroom, then the displayed defendant's first name, and grouped by
-        hearing date and courtroom. The hearing date must be from today to today plus
-        searchWindowDays inclusive (see GET /config), where today is the current date in
-        the Europe/London time zone. Past hearings cannot be searched, and neither can
-        hearings beyond the window, which is 28 days (4 weeks) because of a current
-        limitation in the court calendar.
+        Single-day hearings only. Left out for every caller: hearings already shared
+        for the day, hearings with a court application, hearings in flight in a bulk
+        batch (from submit until shared or failed) and hearings with a draft that bulk
+        did not write. A hearing whose latest bulk attempt failed has failedToShare true
+        (see EligibleHearing) and can be selected and submitted again. Rows with
+        failedToShare true come first as one part, ordered by the displayed defendant's
+        sort name (the last name, or the organisation name for an organisation), first
+        name, courtroom name, courtroom id, then hearing id; they count towards the 100
+        rows of a page and carry on to the next page when there are more. The rest
+        follow, ordered by courtroom name, courtroom id, the displayed defendant's sort
+        name, first name, then hearing id. Names are compared ignoring case, a missing
+        name last. Rows are grouped by consecutive courtroom, with a new group where the
+        failedToShare rows end. The hearing date must be today or earlier, where today
+        is the current date in the Europe/London time zone; any past date may be
+        searched.
       parameters:
         - $ref: '#/components/parameters/CjscppuidHeader'
         - $ref: '#/components/parameters/CppclientcorrelationidHeader'
         - in: query
           name: ouCode
           required: true
-          description: OU code of the court centre. Must be one of the caller's court centres.
+          description: >-
+            OU code of the court centre to search
           schema:
             type: string
             minLength: 1
             maxLength: 20
-            example: B01LY00
+            example: B99ZZ99
         - in: query
           name: courtRoomId
           required: false
@@ -79,8 +93,9 @@ paths:
           name: hearingDate
           required: true
           description: >-
-            Hearing date to search. Must be from today to today plus searchWindowDays
-            inclusive (Europe/London).
+            Hearing date to search: today or earlier, where today is the current date in
+            Europe/London. Any past date is accepted; a future date is refused with
+            HEARING_DATE_OUT_OF_RANGE.
           schema:
             type: string
             format: date
@@ -93,9 +108,15 @@ paths:
         - in: query
           name: businessType
           required: false
-          description: Enforcement business type. Both ENF and ENF_AUTO when omitted.
+          description: >-
+            Code of a bulk business type: a rota business type that reference data marks
+            as bulk resulting, for example ENF or ENF_AUTO. Every bulk business type when
+            omitted. Any other code is refused with BUSINESS_TYPE_NOT_ALLOWED, and an
+            empty value with INVALID_FILTER.
           schema:
-            $ref: '#/components/schemas/BusinessType'
+            type: string
+            minLength: 1
+            example: ENF
         - in: query
           name: page
           required: false
@@ -114,44 +135,60 @@ paths:
                 $ref: '#/components/schemas/HearingSearchResponse'
         '400':
           description: >-
-            Invalid filter. A hearing date in the past or beyond today plus
-            searchWindowDays returns code HEARING_DATE_OUT_OF_RANGE.
+            Refused. The checks run in this order, and the first that fails decides the
+            code: a parameter missing, malformed or invalid (INVALID_FILTER); a hearing
+            date after today (HEARING_DATE_OUT_OF_RANGE); a business type that reference data does not mark as bulk resulting
+            (BUSINESS_TYPE_NOT_ALLOWED); a courtroom that is not at the court centre
+            (INVALID_FILTER).
           content:
             application/problem+json:
               schema:
-                $ref: '#/components/schemas/Problem'
+                $ref: '#/components/schemas/CodedProblem'
         '401':
-          description: The CJSCPPUID header is missing
+          description: >-
+            The CJSCPPUID header is missing, or is not a user id (UNAUTHENTICATED). A
+            request without the header is refused by the authorisation filter before the
+            service sees it, and that answer may carry no code.
           content:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
         '403':
-          description: The court is not one of the caller's court centres, or the caller is not permitted
+          description: >-
+            The authorisation rule refused the caller (the rule's own answer, which may
+            carry no code), or a Common Platform API refused the caller
+            (DEPENDENCY_ACCESS_DENIED)
           content:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
         '422':
           description: >-
-            Too many matching hearings to show a complete list (code TOO_MANY_RESULTS).
-            The caller should narrow the filter.
+            Listing's unpaged total for one of the business types searched is at or above
+            the configured listing cap (4,000 to start), so a complete list cannot be shown
+            (TOO_MANY_RESULTS). It is decided on that total before any share state or draft
+            is read, whatever hiding would leave. The caller should narrow the filter.
           content:
             application/problem+json:
               schema:
-                $ref: '#/components/schemas/Problem'
+                $ref: '#/components/schemas/CodedProblem'
         '502':
-          description: A Common Platform dependency returned an error
+          description: >-
+            A Common Platform dependency returned an error or an answer the service cannot
+            use (DEPENDENCY_FAILED), including reference data with no bulk business type
+            and a listing answer without its total
           content:
             application/problem+json:
               schema:
-                $ref: '#/components/schemas/Problem'
+                $ref: '#/components/schemas/CodedProblem'
         '503':
-          description: A Common Platform dependency is unavailable or timed out
+          description: >-
+            A Common Platform dependency, reference data included, is unavailable or timed
+            out (DEPENDENCY_UNAVAILABLE)
           content:
             application/problem+json:
               schema:
-                $ref: '#/components/schemas/Problem'
+                $ref: '#/components/schemas/CodedProblem'
 
   /config:
     get:
@@ -159,7 +196,9 @@ paths:
       tags:
         - config
       summary: Settings the bulk resulting journey must follow
-      description: Returns the configured batch size and search date window, so the UI follows the service's settings
+      description: >-
+        Returns the configured batch size, so the UI follows the service's setting for
+        its selection cap
       parameters:
         - $ref: '#/components/parameters/CjscppuidHeader'
         - $ref: '#/components/parameters/CppclientcorrelationidHeader'
@@ -171,11 +210,312 @@ paths:
               schema:
                 $ref: '#/components/schemas/BulkResultingConfig'
         '401':
-          description: The CJSCPPUID header is missing
+          description: >-
+            The CJSCPPUID header is missing (UNAUTHENTICATED). The authorisation filter
+            refuses such a request before the service sees it, and that answer may carry no
+            code.
           content:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
+        '403':
+          description: >-
+            The authorisation rule refused the caller; the rule's own answer may carry no
+            code
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+
+  /batches:
+    post:
+      operationId: submitBatch
+      tags:
+        - batches
+      summary: Submit a batch for bulk resulting
+      description: >-
+        Checks a submission of hearings at one court centre on one hearing date, takes
+        the hearings for this batch and answers at once. Each hearing taken is then
+        resulted in the background (draft saved, attendance recorded, results shared),
+        as the submitter. No hearing is taken unless every hearing is at the court
+        centre, has a hearing day on the hearing date and is listed in a session of a
+        bulk business type, as the Common Platform APIs report them, and the template
+        passes the template checks for the hearing date. A hearing already in flight in
+        another batch is not taken. Every Common Platform call is made as the submitter.
+        A request whose bulkId is already recorded is a replay when it comes from the same
+        user with the same content. Content is compared after defaults are applied (an
+        absent attendanceType is NOT_PRESENT), ignoring field order, formatting and the
+        order of hearingIds; the order of template lines counts. A replay is answered at
+        once with the recorded 202 or 409 NO_HEARINGS_TAKEN, without repeating any check,
+        taking anything or scheduling anything. Any other request with that bulkId is
+        refused with 409 BULK_ID_REUSED and changes nothing. A refused request (400, 403,
+        422, 502 or 503) records nothing, so sending it again is checked afresh, with one
+        exception: when the batch store's acknowledgement of the take is lost and the batch
+        cannot be read back, the answer is 503 although the batch may have been recorded.
+        The client therefore keeps the bulkId of a submission answered 503 and resends it
+        with the same bulkId, never a new one; the replay rule then settles it.
+      parameters:
+        - $ref: '#/components/parameters/CjscppuidHeader'
+        - $ref: '#/components/parameters/CppclientcorrelationidHeader'
+      requestBody:
+        required: true
+        description: The batch to submit
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BatchSubmission'
+      responses:
+        '202':
+          description: >-
+            Accepted. The hearings taken are queued. A replay of the same bulkId by the
+            same user with the same content returns this body again.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BatchSubmitted'
+        '400':
+          description: >-
+            Refused; nothing is stored and no hearing is taken. The checks run in this
+            order, and the first that refuses decides the code: INVALID_REQUEST (the body
+            is missing, unreadable or not in this schema, a property it does not declare
+            included; hearingIds or template is empty; a hearing id is repeated);
+            BATCH_SIZE_EXCEEDED (more hearingIds than
+            maxBatchSize in GET /config); HEARING_DATE_OUT_OF_RANGE (hearingDate is after
+            today, Europe/London); COURT_NOT_FOUND (reference data answers 404, or with no
+            organisation unit, for courtCentreId); then the hearing checks, in this order:
+            HEARING_NOT_FOUND (hearing answers 404, or with no hearing),
+            HEARING_NOT_AT_COURT (hearing records it at another court centre),
+            HEARING_NOT_ON_DATE (it has no hearing day on hearingDate) and
+            HEARING_NOT_BULK_BUSINESS_TYPE (listing does not return it in a session of a
+            bulk business type at the court on hearingDate). The first of these hearing
+            checks that any hearing fails decides the code, and hearingIds names every
+            hearing that fails that check. Then AECB_NOT_SUPPORTED (the template has an
+            AECB or next-hearing line, which bulk resulting does not support yet;
+            templateProblems lists each such line with check NEXT_HEARING_RESULT); and
+            TEMPLATE_INVALID (a line is not a bulk result or is financial, or, in enforce
+            mode, another template check fails; templateProblems lists every problem
+            found). The body is the variant for its code: SubmitRequestProblem,
+            HearingCheckProblem (with hearingIds) or TemplateRefusalProblem (with
+            templateProblems).
+          content:
+            application/problem+json:
+              schema:
+                oneOf:
+                  - $ref: '#/components/schemas/SubmitRequestProblem'
+                  - $ref: '#/components/schemas/HearingCheckProblem'
+                  - $ref: '#/components/schemas/TemplateRefusalProblem'
+        '401':
+          description: >-
+            The CJSCPPUID header is missing, or is not a user id (UNAUTHENTICATED). A
+            request without the header is refused by the authorisation filter before the
+            service sees it, and that answer may carry no code.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '403':
+          description: >-
+            The authorisation rule refused the caller (the rule's own answer, which may
+            carry no code), or a Common Platform API refused the submitter on any read,
+            even for a single hearing (DEPENDENCY_ACCESS_DENIED). The read of the
+            submitter's own profile from usersgroups is the exception: a refusal there is
+            502 DEPENDENCY_FAILED. Once the bulk resulting permission rule is enabled, a
+            caller whose permissions cannot be read from usersgroups is refused by the rule
+            here too, before the service sees the request. The whole submit is refused and no
+            hearing is taken.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '409':
+          description: >-
+            NO_HEARINGS_TAKEN (NoHearingsTakenProblem): every requested hearing is already
+            in flight in another batch; hearingIds lists them all, the batch is recorded
+            as REFUSED, and a replay of the same submission returns the same answer.
+            BULK_ID_REUSED (BulkIdReusedProblem): the bulkId has already been used by
+            another user or with different content; nothing changes.
+          content:
+            application/problem+json:
+              schema:
+                oneOf:
+                  - $ref: '#/components/schemas/NoHearingsTakenProblem'
+                  - $ref: '#/components/schemas/BulkIdReusedProblem'
+        '422':
+          description: >-
+            Listing's answer for a bulk business type was truncated and a requested
+            hearing is not among those returned, so its business type cannot be confirmed
+            (TOO_MANY_RESULTS). No hearing is taken.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/CodedProblem'
+        '502':
+          description: >-
+            A Common Platform dependency returned an error or an answer the service cannot
+            use (DEPENDENCY_FAILED), including reference data with no bulk business type
+            and a submitter's profile from usersgroups that is refused, cannot be read or
+            is incomplete. No hearing is taken.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/CodedProblem'
+        '503':
+          description: >-
+            usersgroups could not be reached when the submitter's profile was read
+            (AUTHORISATION_UNAVAILABLE), or another Common Platform dependency, or the
+            service's batch store, is unavailable, timed out or could not complete the take
+            (DEPENDENCY_UNAVAILABLE). No hearing is taken, except that a 503 may follow a
+            recorded batch when the store's acknowledgement was lost (see submitBatch); the
+            client resends with the same bulkId.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/CodedProblem'
+
+    get:
+      operationId: listBatches
+      tags:
+        - batches
+      summary: List the batches at a court centre
+      description: >-
+        For support. Returns the batches at a court centre created in the days × 24
+        hours before the request, newest first. Until the bulk resulting permission rule
+        is enabled, the interim rule admits any identified caller; then the caller is
+        admitted when they hold the bulk resulting permission, as for POST /batches, or
+        are a member of the existing usersgroups group "Second Line Support". The
+        caller's court placements are not checked, and there is no new support role.
+        Makes no Common Platform call and returns no defendant data.
+      parameters:
+        - $ref: '#/components/parameters/CjscppuidHeader'
+        - $ref: '#/components/parameters/CppclientcorrelationidHeader'
+        - in: query
+          name: court
+          required: true
+          description: The court centre id, as the batch records it
+          schema:
+            type: string
+            format: uuid
+        - in: query
+          name: days
+          required: false
+          description: Batches created in the N × 24 hours before the request
+          schema:
+            type: integer
+            format: int32
+            minimum: 1
+            maximum: 90
+            default: 30
+      responses:
+        '200':
+          description: The batches, newest first
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BatchList'
+        '400':
+          description: >-
+            Invalid filter (INVALID_FILTER): `court` missing or malformed, or `days`
+            outside 1 to 90
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/CodedProblem'
+        '401':
+          description: >-
+            The CJSCPPUID header is missing (UNAUTHENTICATED). The authorisation filter
+            refuses such a request before the service sees it, and that answer may carry no
+            code.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '403':
+          description: >-
+            The authorisation rule refused the caller; the rule's own answer may carry no
+            code
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '503':
+          description: >-
+            The service's batch store could not be read, or holds a value this contract
+            does not define (DEPENDENCY_UNAVAILABLE)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/CodedProblem'
+
+  /batches/{bulkId}:
+    get:
+      operationId: getBatch
+      tags:
+        - batches
+      summary: Read a batch
+      description: >-
+        For support. Returns a batch as recorded: its court centre, hearing date,
+        submitter, status and settings, the template's result short codes and, for each
+        hearing, its status, the step its processing last reached, any failure code and
+        when it last changed. Until the bulk resulting permission rule is enabled, the
+        interim rule admits any identified caller; then the caller is admitted when they
+        hold the bulk resulting permission, as for POST /batches, or are a member of the
+        existing usersgroups group "Second Line Support". The caller's court placements
+        are not checked, and there is no new support role. Makes no Common Platform call
+        and returns no defendant data, court clerk name or prompt values.
+      parameters:
+        - $ref: '#/components/parameters/CjscppuidHeader'
+        - $ref: '#/components/parameters/CppclientcorrelationidHeader'
+        - in: path
+          name: bulkId
+          required: true
+          description: The batch's bulkId
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: The batch
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BatchDetail'
+        '400':
+          description: The bulkId is not a UUID (INVALID_REQUEST)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/CodedProblem'
+        '401':
+          description: >-
+            The CJSCPPUID header is missing (UNAUTHENTICATED). The authorisation filter
+            refuses such a request before the service sees it, and that answer may carry no
+            code.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '403':
+          description: >-
+            The authorisation rule refused the caller; the rule's own answer may carry no
+            code
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          description: No batch has this bulkId (BATCH_NOT_FOUND)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/CodedProblem'
+        '503':
+          description: >-
+            The service's batch store could not be read, or holds a value this contract
+            does not define (DEPENDENCY_UNAVAILABLE)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/CodedProblem'
 
 components:
   parameters:
@@ -205,15 +545,13 @@ components:
         - AD
       description: Court session. AD is all day.
 
-    BusinessType:
-      type: string
-      enum:
-        - ENF
-        - ENF_AUTO
-      description: Enforcement business type code sent to listing
-
     HearingSearchResponse:
       type: object
+      description: >-
+        One page of the eligible hearings at a court on the hearing date searched, in
+        display order, with the caller's in-flight count. Hidden hearings (in flight in a
+        bulk batch, or with a draft that bulk did not write) are neither returned nor
+        counted.
       required:
         - page
         - pageSize
@@ -231,8 +569,9 @@ components:
         pageSize:
           type: integer
           format: int32
-          minimum: 1
-          description: Maximum number of hearing rows on a page
+          minimum: 100
+          maximum: 100
+          description: Number of hearing rows on a full page, always 100
         totalPages:
           type: integer
           format: int32
@@ -242,7 +581,8 @@ components:
           type: integer
           format: int32
           minimum: 0
-          description: Number of eligible hearings across all pages
+          description: >-
+            Number of eligible hearings across all pages, not counting hidden hearings
         displayedCount:
           type: integer
           format: int32
@@ -252,34 +592,52 @@ components:
           type: integer
           format: int32
           minimum: 0
-          description: Number of the caller's own hearings currently in flight in bulk batches
+          description: >-
+            Number of the caller's own hearings currently in flight in bulk batches, across
+            all the caller's batches
         groups:
           type: array
           description: >-
-            This page's hearing rows grouped by hearing date, then courtroom, in display order.
-            A group that spans pages appears on each page it has rows on.
+            This page's hearing rows in display order, in groups of consecutive rows of one
+            courtroom: the groups of rows with failedToShare true first, then the groups of
+            the rest. As the failedToShare rows are ordered by name, one courtroom may have
+            several groups among them. A group that spans pages appears on each page it has
+            rows on. Group headings shown to the user (for example "date: Failed to share"
+            over the leading failedToShare groups, "date: Courtroom" over the others) are
+            built by the client from hearingDate, courtRoomName and the rows' failedToShare.
           items:
             $ref: '#/components/schemas/HearingGroup'
 
     HearingGroup:
       type: object
+      description: >-
+        Consecutive rows of one courtroom, either all with failedToShare true or all
+        without it. A courtroom with rows of both kinds has rows in each part.
       required:
         - hearingDate
+        - courtRoomId
         - hearings
       properties:
         hearingDate:
           type: string
           format: date
+          description: >-
+            The hearing date searched, the same on every group
         courtRoomId:
           type: string
           format: uuid
           description: Reference data id of the courtroom
         courtRoomName:
           type: string
-          description: Courtroom name from reference data
+          description: >-
+            Courtroom name from reference data. Absent when reference data has none.
         hearings:
           type: array
-          description: Hearing rows in display order (displayed defendant's first name)
+          description: >-
+            Hearing rows in display order (see searchHearings): by the displayed
+            defendant's sort name (the last name, or the organisation name for an
+            organisation), then first name, compared ignoring case with a missing name
+            last, then hearing id
           items:
             $ref: '#/components/schemas/EligibleHearing'
 
@@ -303,7 +661,17 @@ components:
           description: Hearing type description from listing
         failedToShare:
           type: boolean
-          description: True when the latest bulk attempt for this hearing did not share
+          description: >-
+            True when the hearing's latest bulk attempt failed, shown as "Failed to share":
+            that attempt ended because another user's draft was found (DRAFT_IN_PROGRESS),
+            someone else changed the hearing (CONFLICT), a results validation rule refused
+            the share (VALIDATION_FAILED), the attempt failed for a technical reason
+            (TECHNICAL) or the share could not be confirmed in time (NOT_SHARED). False
+            otherwise, including when the latest attempt found the hearing not eligible
+            (NOT_ELIGIBLE). Attempts in which the hearing was not taken (NOT_TAKEN), or
+            whose submit was refused (REFUSED), are ignored. The latest attempt is the one
+            in the batch created most recently, then the one with the higher bulkId. These
+            rows are listed first and can be selected and submitted again.
         defendantName:
           type: string
           description: >-
@@ -396,27 +764,491 @@ components:
       type: object
       required:
         - maxBatchSize
-        - searchWindowDays
       properties:
         maxBatchSize:
           type: integer
           format: int32
           minimum: 1
-          description: Maximum number of hearings in one bulk submission
+          description: >-
+            Maximum number of hearings in one bulk submission; POST /batches refuses more
+            (BATCH_SIZE_EXCEEDED)
           example: 100
-        searchWindowDays:
+
+    AttendanceType:
+      type: string
+      enum:
+        - IN_PERSON
+        - BY_VIDEO
+        - NOT_PRESENT
+      description: >-
+        Attendance that bulk records for each defendant on every hearing taken, replacing
+        any attendance already recorded for the hearing date
+
+    ResultLevel:
+      type: string
+      enum:
+        - CASE
+        - DEFENDANT
+        - OFFENCE
+      description: The level a result line applies at
+
+    BatchStatus:
+      type: string
+      enum:
+        - IN_PROGRESS
+        - COMPLETED
+        - PARTIAL
+        - FAILED
+        - REFUSED
+      description: >-
+        A batch's status: IN_PROGRESS while any hearing taken is still being processed;
+        then COMPLETED when every hearing taken ended shared (SUCCESS or SHARED_ELSEWHERE),
+        PARTIAL when some did and FAILED when none did; REFUSED when no hearing could be
+        taken
+
+    BatchHearingStatus:
+      type: string
+      enum:
+        - PENDING
+        - IN_PROGRESS
+        - UNCONFIRMED
+        - SUCCESS
+        - SHARED_ELSEWHERE
+        - NOT_ELIGIBLE
+        - DRAFT_IN_PROGRESS
+        - CONFLICT
+        - VALIDATION_FAILED
+        - TECHNICAL
+        - NOT_SHARED
+      description: >-
+        The status of a hearing the batch took. The submit writes PENDING; later
+        processing writes the others. PENDING, IN_PROGRESS and UNCONFIRMED are in flight.
+        A hearing the submit did not take, because another batch held it in flight, has
+        a NotTakenBatchHearing row with the status NOT_TAKEN instead.
+
+    BatchHearingStep:
+      type: string
+      enum:
+        - READ
+        - DRAFT_SENT
+        - DRAFT_SAVED
+        - ATTENDANCE_SENT
+        - SHARE_SENT
+      description: The processing step a hearing last reached
+
+    TemplateValidationMode:
+      type: string
+      enum:
+        - 'enforce'
+        - 'log-only'
+        - 'off'
+      description: >-
+        The template check mode in force when the batch was submitted. The bulk checks
+        (NOT_BULK_RESULT, FINANCIAL_RESULT, NEXT_HEARING_RESULT) refuse a template in
+        every mode; the other checks refuse it in enforce, are logged and counted without
+        refusing it in log-only, and are not made in off.
+
+    TemplateCheck:
+      type: string
+      enum:
+        - NOT_BULK_RESULT
+        - FINANCIAL_RESULT
+        - TEMPLATE_LINK
+        - NEXT_HEARING_RESULT
+        - LINE_FIELD
+        - PROMPT
+        - PROMPT_VALUE
+        - STRUCTURE
+      description: >-
+        The template check a line failed. NOT_BULK_RESULT, FINANCIAL_RESULT and
+        NEXT_HEARING_RESULT are bulk checks, made in every template check mode.
+        LINE_FIELD, PROMPT, PROMPT_VALUE and STRUCTURE compare the template with
+        reference data for the hearing date, and TEMPLATE_LINK checks the template's own
+        links; these are made in enforce and log-only only.
+
+    TemplatePrompt:
+      type: object
+      additionalProperties: false
+      description: >-
+        A prompt of a template line, as the hearing UI sends it. A property not declared
+        here is refused with 400 INVALID_REQUEST.
+      required:
+        - id
+        - promptRef
+        - label
+        - value
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: Reference data id of the prompt
+        promptRef:
+          type: string
+          minLength: 1
+        label:
+          type: string
+        value:
+          type: string
+          description: >-
+            Serialised by prompt type as the hearing UI sends it; address prompts
+            flattened, one-of unwrapped
+        welshValue:
+          type: string
+
+    TemplateResultLine:
+      type: object
+      additionalProperties: false
+      description: >-
+        A result line in the share-line shape the hearing UI builds for a single
+        hearing; no target ids, result line ids or dates. A property not declared here is
+        refused with 400 INVALID_REQUEST.
+      required:
+        - lineId
+        - resultDefinitionId
+        - shortCode
+        - resultLabel
+        - level
+        - category
+        - prompts
+      properties:
+        lineId:
+          type: string
+          format: uuid
+          description: Template-local id, unique within the template
+        childLineIds:
+          type: array
+          description: The lineIds of this line's child lines
+          items:
+            type: string
+            format: uuid
+        resultDefinitionId:
+          type: string
+          format: uuid
+          description: Reference data id of the result definition
+        shortCode:
+          type: string
+          minLength: 1
+        resultLabel:
+          type: string
+        level:
+          $ref: '#/components/schemas/ResultLevel'
+        category:
+          type: string
+          minLength: 1
+        nonStandaloneAncillaryResult:
+          type: boolean
+        autoPopulateBooleanResult:
+          type: string
+          format: uuid
+          description: >-
+            A result definition id (not a boolean), as reference data's definition of the
+            result and the hearing UI's share line carry it; absent when the definition has
+            none. Compared with reference data by the template checks and passed on unchanged.
+        prompts:
+          type: array
+          description: The line's prompts; may be empty
+          items:
+            $ref: '#/components/schemas/TemplatePrompt'
+
+    BatchSubmission:
+      type: object
+      additionalProperties: false
+      description: >-
+        Hearings at one court centre on one hearing date, to be resulted with one
+        template. A property not declared here is refused with 400 INVALID_REQUEST.
+      required:
+        - bulkId
+        - courtCentreId
+        - hearingDate
+        - hearingIds
+        - template
+      properties:
+        bulkId:
+          type: string
+          format: uuid
+          description: Generated by the client; reuse only to retry the same submission
+        courtCentreId:
+          type: string
+          format: uuid
+          description: Reference data id of the court centre every hearing must be at
+        hearingDate:
+          type: string
+          format: date
+          description: >-
+            Today or earlier, Europe/London. Every hearing must have a hearing day on
+            this date.
+        hearingIds:
+          type: array
+          minItems: 1
+          description: >-
+            The hearings to result, each at most once and no more than maxBatchSize (see
+            GET /config). Their order is not significant.
+          items:
+            type: string
+            format: uuid
+        template:
+          type: array
+          minItems: 1
+          description: The result lines to share on every hearing taken. Their order is significant.
+          items:
+            $ref: '#/components/schemas/TemplateResultLine'
+        attendanceType:
+          description: The attendance to record. NOT_PRESENT when absent.
+          default: NOT_PRESENT
+          allOf:
+            - $ref: '#/components/schemas/AttendanceType'
+
+    BatchSubmitted:
+      type: object
+      description: The answer to an accepted submission
+      required:
+        - bulkId
+        - takenCount
+        - notTakenHearingIds
+      properties:
+        bulkId:
+          type: string
+          format: uuid
+        takenCount:
+          type: integer
+          format: int32
+          minimum: 1
+          description: Number of hearings taken for this batch
+        notTakenHearingIds:
+          type: array
+          description: Hearings already in flight in another batch; empty when none
+          items:
+            type: string
+            format: uuid
+
+    BatchHearing:
+      description: >-
+        A requested hearing's row in a batch: a hearing the batch took, or one it did not
+        take because another batch held it in flight (status NOT_TAKEN)
+      oneOf:
+        - $ref: '#/components/schemas/TakenBatchHearing'
+        - $ref: '#/components/schemas/NotTakenBatchHearing'
+
+    TakenBatchHearing:
+      type: object
+      description: A requested hearing that the batch took
+      required:
+        - hearingId
+        - status
+        - caseIds
+        - updatedAt
+      properties:
+        hearingId:
+          type: string
+          format: uuid
+        status:
+          $ref: '#/components/schemas/BatchHearingStatus'
+        step:
+          description: The processing step the hearing last reached. Absent until processing starts.
+          allOf:
+            - $ref: '#/components/schemas/BatchHearingStep'
+        caseIds:
+          type: array
+          description: The hearing's cases, as hearing returned them at submit
+          items:
+            type: string
+            format: uuid
+        failureCode:
+          type: string
+          description: >-
+            The reason code recorded for the hearing's status, when one is recorded: why it
+            failed, why it is waiting, or how it was settled. The set of codes is open: new
+            codes may appear without a contract change.
+        updatedAt:
+          type: string
+          format: date-time
+          description: When the hearing's row last changed
+
+    NotTakenBatchHearing:
+      type: object
+      description: >-
+        A requested hearing that the batch did not take, because another batch held it in
+        flight when this batch was submitted
+      required:
+        - hearingId
+        - status
+        - caseIds
+        - takenByBulkId
+        - updatedAt
+      properties:
+        hearingId:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum:
+            - NOT_TAKEN
+        caseIds:
+          type: array
+          description: The hearing's cases, as hearing returned them at submit
+          items:
+            type: string
+            format: uuid
+        takenByBulkId:
+          type: string
+          format: uuid
+          description: The batch that held the hearing in flight
+        updatedAt:
+          type: string
+          format: date-time
+          description: When the hearing's row last changed
+
+    BatchDetail:
+      type: object
+      description: >-
+        A batch as recorded, for support. It carries no defendant data, court clerk name
+        or prompt values.
+      required:
+        - bulkId
+        - createdAt
+        - createdBy
+        - courtCentreId
+        - hearingDate
+        - status
+        - attendanceType
+        - templateValidationMode
+        - resultShortCodes
+        - takenCount
+        - notTakenCount
+        - hearings
+      properties:
+        bulkId:
+          type: string
+          format: uuid
+        createdAt:
+          type: string
+          format: date-time
+        createdBy:
+          type: string
+          format: uuid
+          description: The submitter's user id
+        courtCentreId:
+          type: string
+          format: uuid
+        hearingDate:
+          type: string
+          format: date
+        status:
+          $ref: '#/components/schemas/BatchStatus'
+        attendanceType:
+          $ref: '#/components/schemas/AttendanceType'
+        templateValidationMode:
+          $ref: '#/components/schemas/TemplateValidationMode'
+        resultShortCodes:
+          type: array
+          description: The template lines' short codes, in template order
+          items:
+            type: string
+        takenCount:
           type: integer
           format: int32
           minimum: 0
+          description: Number of hearings taken for this batch
+        notTakenCount:
+          type: integer
+          format: int32
+          minimum: 0
+          description: Number of hearings not taken (NOT_TAKEN)
+        hearings:
+          type: array
+          description: One row per requested hearing, taken or not taken
+          items:
+            $ref: '#/components/schemas/BatchHearing'
+
+    BatchSummary:
+      type: object
+      description: A batch in a list, for support
+      required:
+        - bulkId
+        - createdAt
+        - createdBy
+        - hearingDate
+        - status
+        - takenCount
+        - notTakenCount
+      properties:
+        bulkId:
+          type: string
+          format: uuid
+        createdAt:
+          type: string
+          format: date-time
+        createdBy:
+          type: string
+          format: uuid
+          description: The submitter's user id
+        hearingDate:
+          type: string
+          format: date
+        status:
+          $ref: '#/components/schemas/BatchStatus'
+        takenCount:
+          type: integer
+          format: int32
+          minimum: 0
+          description: Number of hearings taken for this batch
+        notTakenCount:
+          type: integer
+          format: int32
+          minimum: 0
+          description: Number of hearings not taken (NOT_TAKEN)
+
+    BatchList:
+      type: object
+      required:
+        - batches
+      properties:
+        batches:
+          type: array
+          description: Newest first
+          items:
+            $ref: '#/components/schemas/BatchSummary'
+
+    TemplateProblem:
+      type: object
+      description: One problem found in the template
+      required:
+        - lineIndex
+        - check
+        - field
+        - hearingDate
+      properties:
+        lineIndex:
+          type: integer
+          format: int32
+          minimum: 0
+          description: Zero-based index of the line in the template
+        check:
+          $ref: '#/components/schemas/TemplateCheck'
+        field:
+          type: string
           description: >-
-            Number of days after today that a search may reach, inclusive. Past dates
-            cannot be searched. 28 (4 weeks) because of a current limitation in the
-            court calendar.
-          example: 28
+            The field or prompt concerned, for example resultLabel, prompts[2].value or
+            childLineIds[0]
+          example: 'prompts[2].value'
+        expected:
+          type: string
+          description: The value reference data gives for the hearing date, where one applies
+        sent:
+          type: string
+          description: The value sent, where one applies
+        hearingDate:
+          type: string
+          format: date
+          description: The hearing date the template was checked for
 
     Problem:
       type: object
-      description: RFC 9457 problem details
+      description: >-
+        RFC 9457 problem details. Every problem the service generates carries code: it
+        answers with CodedProblem, or with the variant a response names. Only the
+        authorisation filter's own refusals (a 401 for a request without CJSCPPUID, and
+        the authorisation rule's 403) may carry no code.
       properties:
         type:
           type: string
@@ -433,4 +1265,121 @@ components:
           format: uri
         code:
           type: string
-          description: Machine-readable error code, for example TOO_MANY_RESULTS or HEARING_DATE_OUT_OF_RANGE
+          description: >-
+            Machine-readable error code; each response says which codes it carries.
+            UNAUTHENTICATED (401); INVALID_FILTER, INVALID_REQUEST,
+            HEARING_DATE_OUT_OF_RANGE, BUSINESS_TYPE_NOT_ALLOWED, BATCH_SIZE_EXCEEDED,
+            COURT_NOT_FOUND, HEARING_NOT_FOUND, HEARING_NOT_AT_COURT, HEARING_NOT_ON_DATE,
+            HEARING_NOT_BULK_BUSINESS_TYPE, AECB_NOT_SUPPORTED and TEMPLATE_INVALID (400);
+            DEPENDENCY_ACCESS_DENIED (403); BATCH_NOT_FOUND (404); NO_HEARINGS_TAKEN and
+            BULK_ID_REUSED (409); TOO_MANY_RESULTS (422); DEPENDENCY_FAILED (502);
+            AUTHORISATION_UNAVAILABLE and DEPENDENCY_UNAVAILABLE (503).
+
+    CodedProblem:
+      description: A problem the service generates, always with its code
+      allOf:
+        - $ref: '#/components/schemas/Problem'
+        - type: object
+          required:
+            - code
+
+    SubmitRequestProblem:
+      description: A POST /batches refusal of the request itself, before any hearing is read
+      allOf:
+        - $ref: '#/components/schemas/Problem'
+        - type: object
+          required:
+            - code
+          properties:
+            code:
+              type: string
+              enum:
+                - INVALID_REQUEST
+                - BATCH_SIZE_EXCEEDED
+                - HEARING_DATE_OUT_OF_RANGE
+                - COURT_NOT_FOUND
+
+    HearingCheckProblem:
+      description: >-
+        A POST /batches refusal by a hearing check: hearingIds names every hearing that
+        failed the first check any hearing failed
+      allOf:
+        - $ref: '#/components/schemas/Problem'
+        - type: object
+          required:
+            - code
+            - hearingIds
+          properties:
+            code:
+              type: string
+              enum:
+                - HEARING_NOT_FOUND
+                - HEARING_NOT_AT_COURT
+                - HEARING_NOT_ON_DATE
+                - HEARING_NOT_BULK_BUSINESS_TYPE
+            hearingIds:
+              type: array
+              minItems: 1
+              items:
+                type: string
+                format: uuid
+
+    TemplateRefusalProblem:
+      description: >-
+        A POST /batches refusal of the template: templateProblems lists every problem
+        found, for TEMPLATE_INVALID, or each AECB or next-hearing line, for
+        AECB_NOT_SUPPORTED
+      allOf:
+        - $ref: '#/components/schemas/Problem'
+        - type: object
+          required:
+            - code
+            - templateProblems
+          properties:
+            code:
+              type: string
+              enum:
+                - TEMPLATE_INVALID
+                - AECB_NOT_SUPPORTED
+            templateProblems:
+              type: array
+              minItems: 1
+              items:
+                $ref: '#/components/schemas/TemplateProblem'
+
+    NoHearingsTakenProblem:
+      description: >-
+        The POST /batches answer when every requested hearing is in flight in another
+        batch: hearingIds lists them all
+      allOf:
+        - $ref: '#/components/schemas/Problem'
+        - type: object
+          required:
+            - code
+            - hearingIds
+          properties:
+            code:
+              type: string
+              enum:
+                - NO_HEARINGS_TAKEN
+            hearingIds:
+              type: array
+              minItems: 1
+              items:
+                type: string
+                format: uuid
+
+    BulkIdReusedProblem:
+      description: >-
+        The POST /batches answer when the bulkId has been used by another user or with
+        different content
+      allOf:
+        - $ref: '#/components/schemas/Problem'
+        - type: object
+          required:
+            - code
+          properties:
+            code:
+              type: string
+              enum:
+                - BULK_ID_REUSED

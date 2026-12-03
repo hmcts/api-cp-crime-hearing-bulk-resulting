@@ -1,19 +1,30 @@
 package uk.gov.hmcts.cp.bulkresulting.openapi;
 
 import org.junit.jupiter.api.Test;
+import uk.gov.hmcts.cp.bulkresulting.openapi.api.BatchesApi;
 import uk.gov.hmcts.cp.bulkresulting.openapi.api.ConfigApi;
 import uk.gov.hmcts.cp.bulkresulting.openapi.api.HearingsApi;
 import uk.gov.hmcts.cp.bulkresulting.openapi.api.RootApi;
+import uk.gov.hmcts.cp.bulkresulting.openapi.model.AttendanceType;
+import uk.gov.hmcts.cp.bulkresulting.openapi.model.BatchHearing;
+import uk.gov.hmcts.cp.bulkresulting.openapi.model.BatchHearingStep;
+import uk.gov.hmcts.cp.bulkresulting.openapi.model.BatchSubmission;
 import uk.gov.hmcts.cp.bulkresulting.openapi.model.BulkResultingConfig;
-import uk.gov.hmcts.cp.bulkresulting.openapi.model.BusinessType;
 import uk.gov.hmcts.cp.bulkresulting.openapi.model.CourtSession;
 import uk.gov.hmcts.cp.bulkresulting.openapi.model.EligibleHearing;
 import uk.gov.hmcts.cp.bulkresulting.openapi.model.HearingCase;
+import uk.gov.hmcts.cp.bulkresulting.openapi.model.HearingCheckProblem;
 import uk.gov.hmcts.cp.bulkresulting.openapi.model.HearingDefendant;
 import uk.gov.hmcts.cp.bulkresulting.openapi.model.HearingGroup;
 import uk.gov.hmcts.cp.bulkresulting.openapi.model.HearingOffence;
 import uk.gov.hmcts.cp.bulkresulting.openapi.model.HearingSearchResponse;
+import uk.gov.hmcts.cp.bulkresulting.openapi.model.NotTakenBatchHearing;
 import uk.gov.hmcts.cp.bulkresulting.openapi.model.Problem;
+import uk.gov.hmcts.cp.bulkresulting.openapi.model.TakenBatchHearing;
+import uk.gov.hmcts.cp.bulkresulting.openapi.model.TemplatePrompt;
+import uk.gov.hmcts.cp.bulkresulting.openapi.model.TemplateRefusalProblem;
+import uk.gov.hmcts.cp.bulkresulting.openapi.model.TemplateResultLine;
+import uk.gov.hmcts.cp.bulkresulting.openapi.model.TemplateValidationMode;
 
 import java.time.LocalDate;
 import java.util.List;
@@ -29,6 +40,7 @@ class OpenApiObjectsTest {
         assertThat(RootApi.class).hasDeclaredMethods("getRoot");
         assertThat(HearingsApi.class).hasDeclaredMethods("searchHearings");
         assertThat(ConfigApi.class).hasDeclaredMethods("getConfig");
+        assertThat(BatchesApi.class).hasDeclaredMethods("submitBatch", "listBatches", "getBatch");
     }
 
     @Test
@@ -70,12 +82,14 @@ class OpenApiObjectsTest {
 
     @Test
     void config_should_have_expected_fields() {
-        assertThat(BulkResultingConfig.class).hasDeclaredFields("maxBatchSize", "searchWindowDays");
+        assertThat(BulkResultingConfig.class).hasDeclaredFields("maxBatchSize");
     }
 
     @Test
     void problem_should_have_expected_fields() {
         assertThat(Problem.class).hasDeclaredFields("type", "title", "status", "detail", "instance", "code");
+        assertThat(HearingCheckProblem.class).hasDeclaredFields("code", "hearingIds");
+        assertThat(TemplateRefusalProblem.class).hasDeclaredFields("code", "templateProblems");
     }
 
     @Test
@@ -86,12 +100,38 @@ class OpenApiObjectsTest {
     }
 
     @Test
-    void business_type_should_have_expected_values() {
-        assertThat(BusinessType.values())
-                .extracting(BusinessType::getValue)
-                .containsExactly("ENF", "ENF_AUTO");
-        assertThat(BusinessType.fromValue("ENF_AUTO")).isEqualTo(BusinessType.ENF_AUTO);
-        assertThatThrownBy(() -> BusinessType.fromValue("CRIME")).isInstanceOf(IllegalArgumentException.class);
+    void batch_submission_should_default_attendance_to_not_present() {
+        assertThat(BatchSubmission.builder().build().getAttendanceType()).isEqualTo(AttendanceType.NOT_PRESENT);
+    }
+
+    @Test
+    void taken_batch_hearing_step_should_be_the_step_enum() throws NoSuchFieldException {
+        assertThat(TakenBatchHearing.class.getDeclaredField("step").getType()).isEqualTo(BatchHearingStep.class);
+        assertThat(BatchHearing.class).isInterface();
+        assertThat(BatchHearing.class).isAssignableFrom(TakenBatchHearing.class);
+        assertThat(BatchHearing.class).isAssignableFrom(NotTakenBatchHearing.class);
+    }
+
+    @Test
+    void template_result_line_auto_populate_should_be_a_result_definition_id() throws NoSuchFieldException {
+        assertThat(TemplateResultLine.class.getDeclaredField("autoPopulateBooleanResult").getType())
+                .isEqualTo(UUID.class);
+        assertThat(TemplateResultLine.class.getDeclaredField("nonStandaloneAncillaryResult").getType())
+                .isEqualTo(Boolean.class);
+    }
+
+    @Test
+    void template_prompt_should_have_expected_fields() {
+        assertThat(TemplatePrompt.class).hasDeclaredFields("id", "promptRef", "label", "value", "welshValue");
+    }
+
+    @Test
+    void template_validation_mode_should_have_expected_values() {
+        assertThat(TemplateValidationMode.values())
+                .extracting(TemplateValidationMode::getValue)
+                .containsExactly("enforce", "log-only", "off");
+        assertThatThrownBy(() -> TemplateValidationMode.fromValue("strict"))
+                .isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test
