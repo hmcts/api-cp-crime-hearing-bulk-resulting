@@ -58,7 +58,7 @@ class OpenApiObjectsTest {
     @Test
     void eligible_hearing_should_have_expected_fields() {
         assertThat(EligibleHearing.class)
-                .hasDeclaredFields("hearingId", "hearingType", "failedToShare", "defendantName", "firstName",
+                .hasDeclaredFields("hearingId", "hearingType", "businessType", "failedToShare", "defendantName", "firstName",
                         "lastName", "organisationName", "dateOfBirth", "accountNumber", "urn", "offenceTitles",
                         "cases");
     }
@@ -146,7 +146,7 @@ class OpenApiObjectsTest {
                 .caseId(UUID.randomUUID()).urn("URN0001").accountNumber("ACC0001")
                 .defendants(List.of(defendant)).build();
         final EligibleHearing hearing = EligibleHearing.builder()
-                .hearingId(hearingId).hearingType("Enforcement").failedToShare(false)
+                .hearingId(hearingId).hearingType("Enforcement").businessType("ENF").failedToShare(false)
                 .defendantName("Ann Example").firstName("Ann").lastName("Example")
                 .urn("URN0001").accountNumber("ACC0001").offenceTitles(List.of("Offence title"))
                 .cases(List.of(hearingCase)).build();
@@ -161,6 +161,7 @@ class OpenApiObjectsTest {
         assertThat(response.getGroups().getFirst().getHearings()).singleElement()
                 .satisfies(h -> {
                     assertThat(h.getHearingId()).isEqualTo(hearingId);
+                    assertThat(h.getBusinessType()).isEqualTo("ENF");
                     assertThat(h.getCases().getFirst().getDefendants().getFirst().getOffences())
                             .containsExactly(offence);
                 });

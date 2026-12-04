@@ -649,6 +649,7 @@ components:
         cases carries every case and defendant on the hearing.
       required:
         - hearingId
+        - businessType
         - failedToShare
         - offenceTitles
         - cases
@@ -659,6 +660,14 @@ components:
         hearingType:
           type: string
           description: Hearing type description from listing
+        businessType:
+          type: string
+          minLength: 1
+          example: ENF
+          description: >-
+            Code of the bulk business type whose listing session the hearing was found in,
+            for example ENF or ENF_AUTO. A hearing returned for more than one bulk business
+            type is shown once, with the first of those codes in ascending order.
         failedToShare:
           type: boolean
           description: >-
