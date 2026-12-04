@@ -1,7 +1,7 @@
-# api-cp-crime-results-bulkresulting
+# api-cp-crime-hearing-bulk-resulting
 
 OpenAPI contract for the Common Platform bulk resulting for enforcement service
-([service-cp-crime-results-bulkresulting](https://github.com/hmcts/service-cp-crime-results-bulkresulting)).
+([service-cp-crime-hearing-bulk-resulting](https://github.com/hmcts/service-cp-crime-hearing-bulk-resulting)).
 
 The build generates Spring interfaces and models from the specification and publishes them as a jar:
 

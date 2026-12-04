@@ -10,7 +10,7 @@ info:
   version: 0.0.0
   contact:
     name: HMCTS
-    url: 'https://github.com/hmcts/api-cp-crime-results-bulkresulting'
+    url: 'https://github.com/hmcts/api-cp-crime-hearing-bulk-resulting'
   license:
     name: MIT
     url: 'https://opensource.org/licenses/MIT'
