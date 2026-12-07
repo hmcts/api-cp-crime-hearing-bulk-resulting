@@ -66,9 +66,8 @@ paths:
         follow, ordered by courtroom name, courtroom id, the displayed defendant's sort
         name, first name, then hearing id. Names are compared ignoring case, a missing
         name last. Rows are grouped by consecutive courtroom, with a new group where the
-        failedToShare rows end. The hearing date must be today or earlier, where today
-        is the current date in the Europe/London time zone; any past date may be
-        searched.
+        failedToShare rows end. Any hearing date is accepted, past or future; there is
+        no date-range restriction.
       parameters:
         - $ref: '#/components/parameters/CjscppuidHeader'
         - $ref: '#/components/parameters/CppclientcorrelationidHeader'
@@ -93,9 +92,8 @@ paths:
           name: hearingDate
           required: true
           description: >-
-            Hearing date to search: today or earlier, where today is the current date in
-            Europe/London. Any past date is accepted; a future date is refused with
-            HEARING_DATE_OUT_OF_RANGE.
+            Hearing date to search. Any date is accepted, past or future; there is no
+            date-range restriction.
           schema:
             type: string
             format: date
@@ -136,10 +134,10 @@ paths:
         '400':
           description: >-
             Refused. The checks run in this order, and the first that fails decides the
-            code: a parameter missing, malformed or invalid (INVALID_FILTER); a hearing
-            date after today (HEARING_DATE_OUT_OF_RANGE); a business type that reference data does not mark as bulk resulting
-            (BUSINESS_TYPE_NOT_ALLOWED); a courtroom that is not at the court centre
-            (INVALID_FILTER).
+            code: a parameter missing, malformed or invalid, including an unparseable
+            hearingDate (INVALID_FILTER); a business type that reference data does not
+            mark as bulk resulting (BUSINESS_TYPE_NOT_ALLOWED); a courtroom that is not
+            at the court centre (INVALID_FILTER).
           content:
             application/problem+json:
               schema:
