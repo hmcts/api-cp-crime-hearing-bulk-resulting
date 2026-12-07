@@ -4,7 +4,7 @@ plugins {
   id 'jacoco'
   id 'maven-publish'
   id "com.github.ben-manes.versions" version "0.67.0"
-  id "org.cyclonedx.bom" version "3.6.0"
+  id "org.cyclonedx.bom" version "3.6.1"
   id 'pmd'
 }
 
@@ -22,7 +22,7 @@ apply {
 }
 
 ext {
-  springBootVersion = "4.1.2"
+  springBootVersion = "4.2.0"
   lombokVersion = "1.18.48"
 }
 
