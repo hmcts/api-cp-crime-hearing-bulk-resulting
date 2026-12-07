@@ -675,7 +675,7 @@ components:
             that attempt ended because another user's draft was found (DRAFT_IN_PROGRESS),
             someone else changed the hearing (CONFLICT), a results validation rule refused
             the share (VALIDATION_FAILED), the attempt failed for a technical reason
-            (TECHNICAL) or the share could not be confirmed in time (NOT_SHARED). False
+            (TECHNICAL_FAILURE) or the share could not be confirmed in time (NOT_SHARED). False
             otherwise, including when the latest attempt found the hearing not eligible
             (NOT_ELIGIBLE). Attempts in which the hearing was not taken (NOT_TAKEN), or
             whose submit was refused (REFUSED), are ignored. The latest attempt is the one
@@ -827,7 +827,7 @@ components:
         - DRAFT_IN_PROGRESS
         - CONFLICT
         - VALIDATION_FAILED
-        - TECHNICAL
+        - TECHNICAL_FAILURE
         - NOT_SHARED
       description: >-
         The status of a hearing the batch took. The submit writes PENDING; later
