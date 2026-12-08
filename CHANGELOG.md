@@ -1,5 +1,16 @@
 # Changelog
 
+## [Unreleased]
+
+### Changed
+- **Breaking** `POST /batches` `hearingDate`: any date, past or future (Europe/London); `HEARING_DATE_OUT_OF_RANGE` is removed (no operation returns it)
+
+## [0.3.0]
+
+### Changed
+- **Breaking** `GET /hearings` `hearingDate`: any date, past or future, with no range restriction; a future date is no longer refused
+- **Breaking** `BatchHearingStatus` `TECHNICAL` renamed `TECHNICAL_FAILURE`
+
 ## [0.2.0] - Unreleased
 
 One release carries the search, settings and batch changes together; it breaks clients of 0.1.0, and the consumer, the bulk resulting component of the hearing user interface, moves to 0.2.0 in step. The source file's `info.version` is `0.0.0`; the build sets the released version.
