@@ -279,7 +279,8 @@ paths:
             included; hearingIds or template is empty; a hearing id is repeated);
             BATCH_SIZE_EXCEEDED (more hearingIds than
             maxBatchSize in GET /config); COURT_NOT_FOUND (reference data answers 404, or
-            with no organisation unit, for courtCentreId); then the hearing checks, in this order:
+            with no organisation unit or an organisation unit with no OU code, for
+            courtCentreId); then the hearing checks, in this order:
             HEARING_NOT_FOUND (hearing answers 404, or with no hearing),
             HEARING_NOT_AT_COURT (hearing records it at another court centre),
             HEARING_NOT_ON_DATE (it has no hearing day on hearingDate) and
