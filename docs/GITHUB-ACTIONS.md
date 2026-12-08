@@ -2,11 +2,11 @@
 
 | Workflow Name                        | Purpose                                                                                                       | Trigger |
 |---------------------------------------|---------------------------------------------------------------------------------------------------------------|---------|
-| `ci-draft.yml`                        | Builds the project, updates OpenAPI spec with draft version, and publishes artefact for pull requests. (*)    | `pull_request` |
+| `ci-draft.yml`                        | Builds the project, updates OpenAPI spec with draft version, and publishes artefact for pull requests. (*)    | `pull_request`, `push`, `merge_group` |
 | `ci-released.yml`                     | On release, updates OpenAPI spec with release version, builds, and publishes artefact to GitHub Packages. (*) | `release` |
-| `code-analysis.yml`                   | Run PMD CLI for static code analysis and upload an HTML report if violations are found.                       | `pull_request`, `push` |
-| `codeql.yml`                          | Run GitHub CodeQL to analyse Java code for security and quality issues                                        | `pull_request`, `schedule` |
-| `lint-openapi.yml`                    | Lints and validates OpenAPI documents and JSON schema example responses on pull requests.                     | `pull_request` |
+| `code-analysis.yml`                   | Run PMD CLI for static code analysis and upload an HTML report if violations are found.                       | `pull_request`, `push`, `merge_group` |
+| `codeql.yml`                          | Run GitHub CodeQL to analyse Java code for security and quality issues                                        | `pull_request`, `merge_group`, `schedule` |
+| `lint-openapi.yml`                    | Lints and validates OpenAPI documents and JSON schema example responses on pull requests.                     | `pull_request`, `merge_group` |
 | `publish-released-openapi-spec.yml`   | Pushes the released OpenAPI spec to APIHub, validates it, and sets it as the default version.                 | `release` |
 | `push-draft-openapi-spec.yml`         | Pushes the draft OpenAPI spec to APIHub in an unpublished state.                                              | `push` (to `main` or `master`) |
 

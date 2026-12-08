@@ -1,6 +1,8 @@
 name: Linting of OpenAPI documents on Pull Requests
 
 on:
+  # The merge queue's candidate commit must report every required check, or the queue stalls.
+  merge_group:
   pull_request:
     branches:
       - master
