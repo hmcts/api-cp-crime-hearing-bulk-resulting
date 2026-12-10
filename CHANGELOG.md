@@ -1,6 +1,17 @@
 # Changelog
 
-## [0.2.0] - Unreleased
+## [Unreleased]
+
+### Changed
+- **Breaking** `POST /batches` `hearingDate`: any date, past or future (Europe/London); `HEARING_DATE_OUT_OF_RANGE` is removed (no operation returns it)
+
+## [0.3.0]
+
+### Changed
+- **Breaking** `GET /hearings` `hearingDate`: any date, past or future, with no range restriction; a future date is no longer refused
+- **Breaking** `BatchHearingStatus` `TECHNICAL` renamed `TECHNICAL_FAILURE`
+
+## [0.2.0]
 
 One release carries the search, settings and batch changes together; it breaks clients of 0.1.0, and the consumer, the bulk resulting component of the hearing user interface, moves to 0.2.0 in step. The source file's `info.version` is `0.0.0`; the build sets the released version.
 
@@ -22,7 +33,7 @@ One release carries the search, settings and batch changes together; it breaks c
 - **Breaking** `GET /hearings` `businessType`: a string of at least one character that must be a bulk business type in reference data (400 `BUSINESS_TYPE_NOT_ALLOWED`); every bulk business type when omitted
 - **Breaking** `GET /hearings` order and groups: rows with `failedToShare` true first as one part, ordered by the displayed defendant's sort name (the last name, or the organisation name for an organisation), first name, courtroom name, courtroom id, then hearing id; they count towards the 100 rows of a page and carry on to the next page when there are more. The rest follow, ordered by courtroom name, courtroom id, sort name, first name, then hearing id (names ignoring case, a missing name last). Groups are consecutive rows of one courtroom (one hearing date per search), with a new group where the `failedToShare` rows end; group headings are built by the client from `hearingDate`, `courtRoomName` and the rows' `failedToShare`, with no field added
 - **Breaking** `HearingGroup.courtRoomId` is required
-- `EligibleHearing.failedToShare`: true only when the latest bulk attempt ended `DRAFT_IN_PROGRESS`, `CONFLICT`, `VALIDATION_FAILED`, `TECHNICAL_FAILURE` or `NOT_SHARED`; a latest attempt that found the hearing not eligible gives false; attempts not taken or whose submit was refused are ignored; the latest attempt is the one in the batch created most recently
+- `EligibleHearing.failedToShare`: true only when the latest bulk attempt ended `DRAFT_IN_PROGRESS`, `CONFLICT`, `VALIDATION_FAILED`, `TECHNICAL` or `NOT_SHARED`; a latest attempt that found the hearing not eligible gives false; attempts not taken or whose submit was refused are ignored; the latest attempt is the one in the batch created most recently
 - `HearingSearchResponse.pageSize`: always 100 (minimum and maximum 100)
 - `GET /hearings`: hearings with a draft that bulk did not write are left out for every caller; the 400 description gives the order of the checks (parameter, date, business type, courtroom); 422 is decided on listing's total for each business type searched, at or above the configured cap; 403 covers a caller the authorisation rule refuses or `DEPENDENCY_ACCESS_DENIED`, and no longer refers to the caller's court centres; 502 covers reference data with no bulk business type and a listing answer without its total; 503 covers reference data
 - `GET /hearings` 401: also a `CJSCPPUID` that is not a user id (0.1.0: a missing header only), named `UNAUTHENTICATED`; `GET /config` 401 is named `UNAUTHENTICATED`

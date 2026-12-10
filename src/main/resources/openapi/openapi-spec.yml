@@ -278,9 +278,9 @@ paths:
             is missing, unreadable or not in this schema, a property it does not declare
             included; hearingIds or template is empty; a hearing id is repeated);
             BATCH_SIZE_EXCEEDED (more hearingIds than
-            maxBatchSize in GET /config); HEARING_DATE_OUT_OF_RANGE (hearingDate is after
-            today, Europe/London); COURT_NOT_FOUND (reference data answers 404, or with no
-            organisation unit, for courtCentreId); then the hearing checks, in this order:
+            maxBatchSize in GET /config); COURT_NOT_FOUND (reference data answers 404, or
+            with no organisation unit or an organisation unit with no OU code, for
+            courtCentreId); then the hearing checks, in this order:
             HEARING_NOT_FOUND (hearing answers 404, or with no hearing),
             HEARING_NOT_AT_COURT (hearing records it at another court centre),
             HEARING_NOT_ON_DATE (it has no hearing day on hearingDate) and
@@ -982,8 +982,8 @@ components:
           type: string
           format: date
           description: >-
-            Today or earlier, Europe/London. Every hearing must have a hearing day on
-            this date.
+            Any date, past or future (Europe/London); there is no date-range
+            restriction. Every hearing must have a hearing day on this date.
         hearingIds:
           type: array
           minItems: 1
@@ -1275,7 +1275,7 @@ components:
           description: >-
             Machine-readable error code; each response says which codes it carries.
             UNAUTHENTICATED (401); INVALID_FILTER, INVALID_REQUEST,
-            HEARING_DATE_OUT_OF_RANGE, BUSINESS_TYPE_NOT_ALLOWED, BATCH_SIZE_EXCEEDED,
+            BUSINESS_TYPE_NOT_ALLOWED, BATCH_SIZE_EXCEEDED,
             COURT_NOT_FOUND, HEARING_NOT_FOUND, HEARING_NOT_AT_COURT, HEARING_NOT_ON_DATE,
             HEARING_NOT_BULK_BUSINESS_TYPE, AECB_NOT_SUPPORTED and TEMPLATE_INVALID (400);
             DEPENDENCY_ACCESS_DENIED (403); BATCH_NOT_FOUND (404); NO_HEARINGS_TAKEN and
@@ -1303,7 +1303,6 @@ components:
               enum:
                 - INVALID_REQUEST
                 - BATCH_SIZE_EXCEEDED
-                - HEARING_DATE_OUT_OF_RANGE
                 - COURT_NOT_FOUND
 
     HearingCheckProblem:
