@@ -7,6 +7,7 @@ import uk.gov.hmcts.cp.bulkresulting.openapi.api.HearingsApi;
 import uk.gov.hmcts.cp.bulkresulting.openapi.api.RootApi;
 import uk.gov.hmcts.cp.bulkresulting.openapi.model.AttendanceType;
 import uk.gov.hmcts.cp.bulkresulting.openapi.model.BatchHearing;
+import uk.gov.hmcts.cp.bulkresulting.openapi.model.BatchHearingStatus;
 import uk.gov.hmcts.cp.bulkresulting.openapi.model.BatchHearingStep;
 import uk.gov.hmcts.cp.bulkresulting.openapi.model.BatchSubmission;
 import uk.gov.hmcts.cp.bulkresulting.openapi.model.BulkResultingConfig;
@@ -20,6 +21,7 @@ import uk.gov.hmcts.cp.bulkresulting.openapi.model.HearingOffence;
 import uk.gov.hmcts.cp.bulkresulting.openapi.model.HearingSearchResponse;
 import uk.gov.hmcts.cp.bulkresulting.openapi.model.NotTakenBatchHearing;
 import uk.gov.hmcts.cp.bulkresulting.openapi.model.Problem;
+import uk.gov.hmcts.cp.bulkresulting.openapi.model.SubmitRequestProblem;
 import uk.gov.hmcts.cp.bulkresulting.openapi.model.TakenBatchHearing;
 import uk.gov.hmcts.cp.bulkresulting.openapi.model.TemplatePrompt;
 import uk.gov.hmcts.cp.bulkresulting.openapi.model.TemplateRefusalProblem;
@@ -90,6 +92,24 @@ class OpenApiObjectsTest {
         assertThat(Problem.class).hasDeclaredFields("type", "title", "status", "detail", "instance", "code");
         assertThat(HearingCheckProblem.class).hasDeclaredFields("code", "hearingIds");
         assertThat(TemplateRefusalProblem.class).hasDeclaredFields("code", "templateProblems");
+    }
+
+    @Test
+    void submit_request_problem_should_carry_only_its_request_codes() {
+        assertThat(SubmitRequestProblem.CodeEnum.values())
+                .extracting(SubmitRequestProblem.CodeEnum::getValue)
+                .containsExactly("INVALID_REQUEST", "BATCH_SIZE_EXCEEDED", "COURT_NOT_FOUND");
+        assertThatThrownBy(() -> SubmitRequestProblem.CodeEnum.fromValue("HEARING_DATE_OUT_OF_RANGE"))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void batch_hearing_status_should_have_expected_values() {
+        assertThat(BatchHearingStatus.values())
+                .extracting(BatchHearingStatus::getValue)
+                .containsExactly("PENDING", "IN_PROGRESS", "UNCONFIRMED", "SUCCESS", "SHARED_ELSEWHERE",
+                        "NOT_ELIGIBLE", "DRAFT_IN_PROGRESS", "CONFLICT", "VALIDATION_FAILED", "TECHNICAL_FAILURE",
+                        "NOT_SHARED");
     }
 
     @Test
