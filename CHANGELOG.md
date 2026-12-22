@@ -1,9 +1,14 @@
 # Changelog
 
-## [Unreleased]
+## [0.4.0]
+
+The source file's `info.version` stays `0.0.0`; the release build sets `0.4.0` from the tag.
 
 ### Changed
-- **Breaking** `POST /batches` `hearingDate`: any date, past or future (Europe/London); `HEARING_DATE_OUT_OF_RANGE` is removed (no operation returns it)
+- **Breaking** `POST /batches` `hearingDate`: any date, past or future (Europe/London), with no range restriction; a future date is no longer refused
+
+### Removed
+- **Breaking** `HEARING_DATE_OUT_OF_RANGE`: no operation returns it. It is removed from the `SubmitRequestProblem` `code` enum (and so from its generated `CodeEnum`), from the `POST /batches` 400 description and from the codes listed by `Problem.code`
 
 ## [0.3.0]
 
