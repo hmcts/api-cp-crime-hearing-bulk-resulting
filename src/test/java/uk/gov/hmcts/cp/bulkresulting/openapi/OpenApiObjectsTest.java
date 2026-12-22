@@ -1,6 +1,7 @@
 package uk.gov.hmcts.cp.bulkresulting.openapi;
 
 import org.junit.jupiter.api.Test;
+import org.yaml.snakeyaml.Yaml;
 import uk.gov.hmcts.cp.bulkresulting.openapi.api.BatchesApi;
 import uk.gov.hmcts.cp.bulkresulting.openapi.api.ConfigApi;
 import uk.gov.hmcts.cp.bulkresulting.openapi.api.HearingsApi;
@@ -29,8 +30,11 @@ import uk.gov.hmcts.cp.bulkresulting.openapi.model.TemplateRefusalProblem;
 import uk.gov.hmcts.cp.bulkresulting.openapi.model.TemplateResultLine;
 import uk.gov.hmcts.cp.bulkresulting.openapi.model.TemplateValidationMode;
 
+import java.io.IOException;
+import java.io.InputStream;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -121,6 +125,22 @@ class OpenApiObjectsTest {
     }
 
     @Test
+    void batch_reads_should_name_batch_data_corrupted_and_dependency_unavailable_on_503() throws IOException {
+        final Map<String, Object> spec = loadSpec();
+        final Map<String, Object> paths = child(spec, "paths");
+        final List<String> descriptions = List.of(
+                (String) child(child(child(child(paths, "/batches"), "get"), "responses"), "503").get("description"),
+                (String) child(child(child(child(paths, "/batches/{bulkId}"), "get"), "responses"), "503")
+                        .get("description"));
+
+        assertThat(descriptions).allSatisfy(description -> assertThat(description)
+                .contains("BATCH_DATA_CORRUPTED", "DEPENDENCY_UNAVAILABLE"));
+        final String problemCodes = (String) child(child(child(child(child(spec, "components"), "schemas"),
+                "Problem"), "properties"), "code").get("description");
+        assertThat(problemCodes).contains("BATCH_DATA_CORRUPTED");
+    }
+
+    @Test
     void court_session_should_have_expected_values() {
         assertThat(CourtSession.values())
                 .extracting(CourtSession::getValue)
@@ -193,5 +213,18 @@ class OpenApiObjectsTest {
                     assertThat(h.getCases().getFirst().getDefendants().getFirst().getOffences())
                             .containsExactly(offence);
                 });
+    }
+
+    private static Map<String, Object> loadSpec() throws IOException {
+        try (InputStream in = OpenApiObjectsTest.class.getResourceAsStream("/openapi/openapi-spec.yml")) {
+            assertThat(in).isNotNull();
+            return new Yaml().load(in);
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Map<String, Object> child(final Map<String, Object> node, final String key) {
+        assertThat(node).containsKey(key);
+        return (Map<String, Object>) node.get(key);
     }
 }

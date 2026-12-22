@@ -437,8 +437,11 @@ paths:
                 $ref: '#/components/schemas/Problem'
         '503':
           description: >-
-            The service's batch store could not be read, or holds a value this contract
-            does not define (DEPENDENCY_UNAVAILABLE)
+            The service's batch store could not be read or timed out
+            (DEPENDENCY_UNAVAILABLE); or it holds data this contract does not define for
+            the batch, for example a stored template line with no shortCode or an unknown
+            stored status or step, so the stored batch is corrupted and cannot be read
+            (BATCH_DATA_CORRUPTED)
           content:
             application/problem+json:
               schema:
@@ -508,8 +511,11 @@ paths:
                 $ref: '#/components/schemas/CodedProblem'
         '503':
           description: >-
-            The service's batch store could not be read, or holds a value this contract
-            does not define (DEPENDENCY_UNAVAILABLE)
+            The service's batch store could not be read or timed out
+            (DEPENDENCY_UNAVAILABLE); or it holds data this contract does not define for
+            the batch, for example a stored template line with no shortCode or an unknown
+            stored status or step, so the stored batch is corrupted and cannot be read
+            (BATCH_DATA_CORRUPTED)
           content:
             application/problem+json:
               schema:
@@ -1280,7 +1286,7 @@ components:
             HEARING_NOT_BULK_BUSINESS_TYPE, AECB_NOT_SUPPORTED and TEMPLATE_INVALID (400);
             DEPENDENCY_ACCESS_DENIED (403); BATCH_NOT_FOUND (404); NO_HEARINGS_TAKEN and
             BULK_ID_REUSED (409); TOO_MANY_RESULTS (422); DEPENDENCY_FAILED (502);
-            AUTHORISATION_UNAVAILABLE and DEPENDENCY_UNAVAILABLE (503).
+            AUTHORISATION_UNAVAILABLE, DEPENDENCY_UNAVAILABLE and BATCH_DATA_CORRUPTED (503).
 
     CodedProblem:
       description: A problem the service generates, always with its code

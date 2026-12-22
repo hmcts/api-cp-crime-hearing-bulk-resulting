@@ -4,6 +4,9 @@
 
 The source file's `info.version` stays `0.0.0`; the release build sets `0.4.0` from the tag.
 
+### Added
+- `GET /batches/{bulkId}` (`getBatch`) and `GET /batches` (`listBatches`): 503 `BATCH_DATA_CORRUPTED` when the batch store holds data the contract does not define for a batch (for example a stored template line with no `shortCode`, or an unknown stored status or step), so the stored batch is corrupted and cannot be read; 503 `DEPENDENCY_UNAVAILABLE` now covers only a batch store that cannot be read or times out. The code is also listed by `Problem.code`
+
 ### Changed
 - **Breaking** `POST /batches` `hearingDate`: any date, past or future (Europe/London), with no range restriction; a future date is no longer refused
 - `POST /batches` 400 `COURT_NOT_FOUND`: the description also names reference data answering with an organisation unit that has no OU code for `courtCentreId` (as well as a 404 or no organisation unit); the behaviour is unchanged
