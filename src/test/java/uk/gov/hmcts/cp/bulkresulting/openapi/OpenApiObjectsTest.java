@@ -9,6 +9,7 @@ import uk.gov.hmcts.cp.bulkresulting.openapi.model.AttendanceType;
 import uk.gov.hmcts.cp.bulkresulting.openapi.model.BatchHearing;
 import uk.gov.hmcts.cp.bulkresulting.openapi.model.BatchHearingStatus;
 import uk.gov.hmcts.cp.bulkresulting.openapi.model.BatchHearingStep;
+import uk.gov.hmcts.cp.bulkresulting.openapi.model.BatchStatus;
 import uk.gov.hmcts.cp.bulkresulting.openapi.model.BatchSubmission;
 import uk.gov.hmcts.cp.bulkresulting.openapi.model.BulkResultingConfig;
 import uk.gov.hmcts.cp.bulkresulting.openapi.model.CourtSession;
@@ -110,6 +111,13 @@ class OpenApiObjectsTest {
                 .containsExactly("PENDING", "IN_PROGRESS", "UNCONFIRMED", "SUCCESS", "SHARED_ELSEWHERE",
                         "NOT_ELIGIBLE", "DRAFT_IN_PROGRESS", "CONFLICT", "VALIDATION_FAILED", "TECHNICAL_FAILURE",
                         "NOT_SHARED");
+    }
+
+    @Test
+    void batch_status_should_have_expected_values() {
+        assertThat(BatchStatus.values())
+                .extracting(BatchStatus::getValue)
+                .containsExactly("IN_PROGRESS", "COMPLETED", "PARTIAL", "FAILED", "REFUSED");
     }
 
     @Test
