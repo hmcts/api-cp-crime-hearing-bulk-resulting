@@ -6,6 +6,7 @@ The source file's `info.version` stays `0.0.0`; the release build sets `0.4.0` f
 
 ### Changed
 - **Breaking** `POST /batches` `hearingDate`: any date, past or future (Europe/London), with no range restriction; a future date is no longer refused
+- `POST /batches` 400 `COURT_NOT_FOUND`: the description also names reference data answering with an organisation unit that has no OU code for `courtCentreId` (as well as a 404 or no organisation unit); the behaviour is unchanged
 
 ### Removed
 - **Breaking** `HEARING_DATE_OUT_OF_RANGE`: no operation returns it. It is removed from the `SubmitRequestProblem` `code` enum (and so from its generated `CodeEnum`), from the `POST /batches` 400 description and from the codes listed by `Problem.code`
