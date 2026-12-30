@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.5.0] - Unreleased
+
+### Added
+- `POST /batches` accepts AECB with an NHMC child and a single `aecSession` for the batch.
+  `SessionCheckProblem` describes session refusals before acceptance.
+- Support clients must handle the new `BatchHearingStep` value `RESERVE` and
+  `BatchHearingStatus` value `SLOTS_UNAVAILABLE`. The latter sets `failedToShare` in search.
+
+### Changed
+- AECB accepts up to 100 hearings within the configured limit. Slot allocation follows
+  the first accepted submission's hearing order. Reordering hearing ids on replay
+  preserves that priority. Changing the session with the same `bulkId` returns 409.
+- `AECB_NOT_SUPPORTED` now covers unsupported next-hearing lines. Every validation mode
+  checks AECB prompts and compares each line's AECB short code with its definition.
+- The NHMC courthouse must be reference data's name for the session's OU code. A session
+  with no OU code, or one reference data does not hold, returns 502 `DEPENDENCY_FAILED`.
+- Hearing starts may fall anywhere from the session start up to but excluding its end.
+  The estimated duration uses six-hour court days and five-day weeks.
+
 ## [0.4.0]
 
 The source file's `info.version` stays `0.0.0`; the release build sets `0.4.0` from the tag.

@@ -196,7 +196,7 @@ paths:
       summary: Settings the bulk resulting journey must follow
       description: >-
         Returns the configured batch size, so the UI follows the service's setting for
-        its selection cap
+        its selection cap. AECB submissions also have a limit of 100 hearings.
       parameters:
         - $ref: '#/components/parameters/CjscppuidHeader'
         - $ref: '#/components/parameters/CppclientcorrelationidHeader'
@@ -239,11 +239,15 @@ paths:
         centre, has a hearing day on the hearing date and is listed in a session of a
         bulk business type, as the Common Platform APIs report them, and the template
         passes the template checks for the hearing date. A hearing already in flight in
-        another batch is not taken. Every Common Platform call is made as the submitter.
+        another batch is not taken. For AECB, the service checks the chosen session before
+        acceptance and reserves slots for the hearings taken in one background request
+        after acceptance. Only session lookup, reservation and release use the service's
+        system user. All other Common Platform calls use the submitter.
         A request whose bulkId is already recorded is a replay when it comes from the same
         user with the same content. Content is compared after defaults are applied (an
         absent attendanceType is NOT_PRESENT), ignoring field order, formatting and the
-        order of hearingIds; the order of template lines counts. A replay is answered at
+        order of hearingIds. Template line order and aecSession count as content.
+        A replay preserves the original slot allocation order and is answered at
         once with the recorded 202 or 409 NO_HEARINGS_TAKEN, without repeating any check,
         taking anything or scheduling anything. Any other request with that bulkId is
         refused with 409 BULK_ID_REUSED and changes nothing. A refused request (400, 403,
@@ -265,7 +269,10 @@ paths:
       responses:
         '202':
           description: >-
-            Accepted. The hearings taken are queued. A replay of the same bulkId by the
+            Accepted. The hearings taken are queued. For AECB, takenCount counts hearings
+            accepted for processing. Capacity is determined later. If fewer slots are
+            available, the first hearings taken in submission order get them and the
+            remainder become SLOTS_UNAVAILABLE. A replay of the same bulkId by the
             same user with the same content returns this body again.
           content:
             application/json:
@@ -273,12 +280,13 @@ paths:
                 $ref: '#/components/schemas/BatchSubmitted'
         '400':
           description: >-
-            Refused; nothing is stored and no hearing is taken. The checks run in this
-            order, and the first that refuses decides the code: INVALID_REQUEST (the body
-            is missing, unreadable or not in this schema, a property it does not declare
-            included; hearingIds or template is empty; a hearing id is repeated);
-            BATCH_SIZE_EXCEEDED (more hearingIds than
-            maxBatchSize in GET /config); COURT_NOT_FOUND (reference data answers 404, or
+            Refused. Nothing is stored and no hearing is taken. The first failed check
+            determines the code. INVALID_REQUEST covers a missing or unreadable body,
+            schema violations including undeclared properties, empty hearingIds or
+            template, repeated hearing ids, or aecSession missing or unexpected
+            for the submitted short codes. BATCH_SIZE_EXCEEDED applies above maxBatchSize
+            in GET /config or above 100 hearings for AECB. Next, COURT_NOT_FOUND
+            (reference data answers 404, or
             with no organisation unit or an organisation unit with no OU code, for
             courtCentreId); then the hearing checks, in this order:
             HEARING_NOT_FOUND (hearing answers 404, or with no hearing),
@@ -287,20 +295,22 @@ paths:
             HEARING_NOT_BULK_BUSINESS_TYPE (listing does not return it in a session of a
             bulk business type at the court on hearingDate). The first of these hearing
             checks that any hearing fails decides the code, and hearingIds names every
-            hearing that fails that check. Then AECB_NOT_SUPPORTED (the template has an
-            AECB or next-hearing line, which bulk resulting does not support yet;
-            templateProblems lists each such line with check NEXT_HEARING_RESULT); and
-            TEMPLATE_INVALID (a line is not a bulk result or is financial, or, in enforce
-            mode, another template check fails; templateProblems lists every problem
-            found). The body is the variant for its code: SubmitRequestProblem,
-            HearingCheckProblem (with hearingIds) or TemplateRefusalProblem (with
-            templateProblems).
+            hearing that fails that check. For AECB the session checks in SessionCheckProblem
+            follow. The template checks come last, AECB_NOT_SUPPORTED before
+            TEMPLATE_INVALID. AECB_NOT_SUPPORTED covers unsupported
+            next-hearing lines (NEXT_HEARING_RESULT). Only AECB with its NHMC child is
+            supported. TEMPLATE_INVALID covers non-bulk or financial results, invalid
+            AECB prompts and disagreement on AECB between a submitted short code and
+            its definition in any mode. Other template checks refuse in enforce mode.
+            NHMC is exempt from the bulk result group check only as a child of AECB.
+            Template refusals list the problems in templateProblems.
           content:
             application/problem+json:
               schema:
                 oneOf:
                   - $ref: '#/components/schemas/SubmitRequestProblem'
                   - $ref: '#/components/schemas/HearingCheckProblem'
+                  - $ref: '#/components/schemas/SessionCheckProblem'
                   - $ref: '#/components/schemas/TemplateRefusalProblem'
         '401':
           description: >-
@@ -352,7 +362,9 @@ paths:
             A Common Platform dependency returned an error or an answer the service cannot
             use (DEPENDENCY_FAILED), including reference data with no bulk business type
             and a submitter's profile from usersgroups that is refused, cannot be read or
-            is incomplete. No hearing is taken.
+            is incomplete. For AECB this also covers Court Scheduler refusing the system
+            user during session lookup (401 or 403), and a chosen session with no OU code
+            or one that reference data does not hold. No hearing is taken.
           content:
             application/problem+json:
               schema:
@@ -360,7 +372,8 @@ paths:
         '503':
           description: >-
             usersgroups could not be reached when the submitter's profile was read
-            (AUTHORISATION_UNAVAILABLE), or another Common Platform dependency, or the
+            (AUTHORISATION_UNAVAILABLE), or another Common Platform dependency
+            (including the AECB session lookup), or the
             service's batch store, is unavailable, timed out or could not complete the take
             (DEPENDENCY_UNAVAILABLE). No hearing is taken, except that a 503 may follow a
             recorded batch when the store's acknowledgement was lost (see submitBatch); the
@@ -679,7 +692,8 @@ components:
             that attempt ended because another user's draft was found (DRAFT_IN_PROGRESS),
             someone else changed the hearing (CONFLICT), a results validation rule refused
             the share (VALIDATION_FAILED), the attempt failed for a technical reason
-            (TECHNICAL_FAILURE) or the share could not be confirmed in time (NOT_SHARED). False
+            (TECHNICAL_FAILURE), an AECB slot was unavailable at reservation or share
+            (SLOTS_UNAVAILABLE) or the share could not be confirmed in time (NOT_SHARED). False
             otherwise, including when the latest attempt found the hearing not eligible
             (NOT_ELIGIBLE). Attempts in which the hearing was not taken (NOT_TAKEN), or
             whose submit was refused (REFUSED), are ignored. The latest attempt is the one
@@ -783,8 +797,8 @@ components:
           format: int32
           minimum: 1
           description: >-
-            Maximum number of hearings in one bulk submission; POST /batches refuses more
-            (BATCH_SIZE_EXCEEDED)
+            Maximum number of hearings in one bulk submission. For AECB the smaller of
+            maxBatchSize and 100 applies. POST /batches refuses more (BATCH_SIZE_EXCEEDED).
           example: 100
 
     AttendanceType:
@@ -833,15 +847,18 @@ components:
         - VALIDATION_FAILED
         - TECHNICAL_FAILURE
         - NOT_SHARED
+        - SLOTS_UNAVAILABLE
       description: >-
         The status of a hearing the batch took. The submit writes PENDING; later
         processing writes the others. PENDING, IN_PROGRESS and UNCONFIRMED are in flight.
+        SLOTS_UNAVAILABLE is a final failure and sets failedToShare for the latest attempt.
         A hearing the submit did not take, because another batch held it in flight, has
         a NotTakenBatchHearing row with the status NOT_TAKEN instead.
 
     BatchHearingStep:
       type: string
       enum:
+        - RESERVE
         - READ
         - DRAFT_SENT
         - DRAFT_SAVED
@@ -858,8 +875,9 @@ components:
       description: >-
         The template check mode in force when the batch was submitted. The bulk checks
         (NOT_BULK_RESULT, FINANCIAL_RESULT, NEXT_HEARING_RESULT) refuse a template in
-        every mode; the other checks refuse it in enforce, are logged and counted without
-        refusing it in log-only, and are not made in off.
+        every mode. The AECB short code and prompt requirements also apply in every
+        mode. Other checks refuse in enforce, log and count failures in log-only,
+        and are skipped in off.
 
     TemplateCheck:
       type: string
@@ -877,7 +895,9 @@ components:
         NEXT_HEARING_RESULT are bulk checks, made in every template check mode.
         LINE_FIELD, PROMPT, PROMPT_VALUE and STRUCTURE compare the template with
         reference data for the hearing date, and TEMPLATE_LINK checks the template's own
-        links; these are made in enforce and log-only only.
+        links. These checks run in enforce and log-only. Two rules always apply,
+        including in off. A disagreement on whether a line is AECB is a LINE_FIELD
+        problem on shortCode. Mandatory AECB prompt checks also apply.
 
     TemplatePrompt:
       type: object
@@ -963,12 +983,56 @@ components:
           items:
             $ref: '#/components/schemas/TemplatePrompt'
 
+    AecSession:
+      type: object
+      additionalProperties: false
+      description: >-
+        One active, slot-based magistrates' court session for the whole batch. The
+        session may be at a different court from the original hearings. Its date must
+        be after hearingDate and no earlier than today in Europe/London.
+      required:
+        - courtScheduleId
+        - hearingStartTime
+        - duration
+      properties:
+        courtScheduleId:
+          type: string
+          format: uuid
+          description: Court Scheduler identifier of the selected session
+        hearingStartTime:
+          type: string
+          format: date-time
+          description: >-
+            Selected hearing start with a UTC offset or Z. It must fall on the session's
+            UTC date, at or after sessionStartTime and strictly before sessionEndTime.
+          example: '2027-01-20T11:00:00Z'
+        duration:
+          type: integer
+          format: int32
+          minimum: 1
+          description: >-
+            Estimated minutes per hearing. Sum the NHMC duration components in
+            minutes. An hour is 60 minutes, a court day (1 DAYS) is 360 minutes
+            and a five-day court week (1 WEEKS) is 1800 minutes.
+          example: 20
+
     BatchSubmission:
       type: object
       additionalProperties: false
       description: >-
         Hearings at one court centre on one hearing date, to be resulted with one
-        template. A property not declared here is refused with 400 INVALID_REQUEST.
+        template. Include aecSession exactly when a submitted shortCode is AECB
+        (case-insensitive). During template validation, every line is checked against
+        its resultDefinitionId on the hearing date, even without aecSession. If exactly
+        one of the submitted and defined short codes is AECB (case-insensitive), the
+        service returns 400 TEMPLATE_INVALID in every mode.
+        AECB's NHMC child must specify hearing type, courthouse, date, time and estimated
+        duration. The date, selected hearing time in Europe/London and duration must
+        match the selection. The courthouse must be reference data's name (oucodeL3Name)
+        for the session's OU code, ignoring case and surrounding spaces. Court Scheduler's
+        own copy of the court name is not used.
+        The service supplies bookingReference. Supplying it in the template fails
+        with TEMPLATE_INVALID. A property not declared here is refused with 400 INVALID_REQUEST.
       required:
         - bulkId
         - courtCentreId
@@ -995,10 +1059,15 @@ components:
           minItems: 1
           description: >-
             The hearings to result, each at most once and no more than maxBatchSize (see
-            GET /config). Their order is not significant.
+            GET /config), with a further cap of 100 for AECB. The first accepted
+            submission determines slot priority in list order, skipping hearings
+            not taken. Reordering these ids on replay does not change priority.
+            Order has no effect on other results.
           items:
             type: string
             format: uuid
+        aecSession:
+          $ref: '#/components/schemas/AecSession'
         template:
           type: array
           minItems: 1
@@ -1057,7 +1126,9 @@ components:
         status:
           $ref: '#/components/schemas/BatchHearingStatus'
         step:
-          description: The processing step the hearing last reached. Absent until processing starts.
+          description: >-
+            The processing step the hearing last reached. AECB hearings start at
+            RESERVE while waiting for a slot. Otherwise absent until processing starts.
           allOf:
             - $ref: '#/components/schemas/BatchHearingStep'
         caseIds:
@@ -1070,8 +1141,10 @@ components:
           type: string
           description: >-
             The reason code recorded for the hearing's status, when one is recorded: why it
-            failed, why it is waiting, or how it was settled. The set of codes is open: new
-            codes may appear without a contract change.
+            failed, why it is waiting, or how it was settled. SLOTS_UNAVAILABLE uses
+            NO_SLOT_AT_RESERVE, SESSION_GONE_AT_RESERVE or SESSION_LOST_AT_SHARE.
+            AECB technical failures include RESERVE_REJECTED, RESERVE_UNCERTAIN and
+            SESSION_CHECK_UNAVAILABLE. New codes may appear without a contract change.
         updatedAt:
           type: string
           format: date-time
@@ -1283,7 +1356,9 @@ components:
             UNAUTHENTICATED (401); INVALID_FILTER, INVALID_REQUEST,
             BUSINESS_TYPE_NOT_ALLOWED, BATCH_SIZE_EXCEEDED,
             COURT_NOT_FOUND, HEARING_NOT_FOUND, HEARING_NOT_AT_COURT, HEARING_NOT_ON_DATE,
-            HEARING_NOT_BULK_BUSINESS_TYPE, AECB_NOT_SUPPORTED and TEMPLATE_INVALID (400);
+            HEARING_NOT_BULK_BUSINESS_TYPE, SESSION_NOT_FOUND, SESSION_INACTIVE,
+            SESSION_NOT_MAGISTRATES, SESSION_NOT_SLOT_BASED, SESSION_DATE_NOT_ALLOWED,
+            SESSION_TIME_MISMATCH, AECB_NOT_SUPPORTED and TEMPLATE_INVALID (400);
             DEPENDENCY_ACCESS_DENIED (403); BATCH_NOT_FOUND (404); NO_HEARINGS_TAKEN and
             BULK_ID_REUSED (409); TOO_MANY_RESULTS (422); DEPENDENCY_FAILED (502);
             AUTHORISATION_UNAVAILABLE, DEPENDENCY_UNAVAILABLE and BATCH_DATA_CORRUPTED (503).
@@ -1336,10 +1411,34 @@ components:
                 type: string
                 format: uuid
 
+    SessionCheckProblem:
+      description: >-
+        The first failed AECB session check, in enum order. The session must exist,
+        be active, be at a magistrates' court, be slot-based and meet the date rules
+        in AecSession. SESSION_TIME_MISMATCH means hearingStartTime is before
+        sessionStartTime, at or after sessionEndTime, or on a different UTC date
+        from sessionDate. Times are compared as instants. Free capacity is checked
+        after acceptance.
+      allOf:
+        - $ref: '#/components/schemas/Problem'
+        - type: object
+          required:
+            - code
+          properties:
+            code:
+              type: string
+              enum:
+                - SESSION_NOT_FOUND
+                - SESSION_INACTIVE
+                - SESSION_NOT_MAGISTRATES
+                - SESSION_NOT_SLOT_BASED
+                - SESSION_DATE_NOT_ALLOWED
+                - SESSION_TIME_MISMATCH
+
     TemplateRefusalProblem:
       description: >-
         A POST /batches refusal of the template: templateProblems lists every problem
-        found, for TEMPLATE_INVALID, or each AECB or next-hearing line, for
+        found, for TEMPLATE_INVALID, or each unsupported next-hearing line, for
         AECB_NOT_SUPPORTED
       allOf:
         - $ref: '#/components/schemas/Problem'
