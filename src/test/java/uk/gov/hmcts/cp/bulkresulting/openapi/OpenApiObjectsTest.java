@@ -121,21 +121,20 @@ class OpenApiObjectsTest {
     }
 
     @Test
-    void aec_session_should_be_optional_with_three_required_fields_when_present() throws IOException {
+    void aec_session_should_be_optional_with_two_required_fields_when_present() throws IOException {
         final Map<String, Object> schemas = child(child(loadSpec(), "components"), "schemas");
         final Map<String, Object> batch = child(schemas, "BatchSubmission");
         assertThat(batch.get("required")).isEqualTo(
                 List.of("bulkId", "courtCentreId", "hearingDate", "hearingIds", "template"));
         final Map<String, Object> session = child(schemas, "AecSession");
         assertThat(session.get("additionalProperties")).isEqualTo(false);
-        assertThat(session.get("required")).isEqualTo(List.of("courtScheduleId", "hearingStartTime", "duration"));
+        assertThat(session.get("required")).isEqualTo(List.of("courtScheduleId", "hearingStartTime"));
         final Map<String, Object> fields = child(session, "properties");
-        assertThat(fields).containsOnlyKeys("courtScheduleId", "hearingStartTime", "duration");
-        assertThat(child(fields, "duration")).containsEntry("minimum", 1);
+        assertThat(fields).containsOnlyKeys("courtScheduleId", "hearingStartTime");
         assertThat(BatchSubmission.builder().build().getAecSession()).isNull();
 
         final AecSession selected = AecSession.builder().courtScheduleId(UUID.randomUUID())
-                .hearingStartTime(Instant.parse("2027-01-20T10:00:00Z")).duration(20).build();
+                .hearingStartTime(Instant.parse("2027-01-20T10:00:00Z")).build();
         assertThat(BatchSubmission.builder().aecSession(selected).build().getAecSession()).isEqualTo(selected);
     }
 

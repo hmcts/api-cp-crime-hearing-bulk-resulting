@@ -993,7 +993,6 @@ components:
       required:
         - courtScheduleId
         - hearingStartTime
-        - duration
       properties:
         courtScheduleId:
           type: string
@@ -1006,15 +1005,6 @@ components:
             Selected hearing start with a UTC offset or Z. It must fall on the session's
             UTC date, at or after sessionStartTime and strictly before sessionEndTime.
           example: '2027-01-20T11:00:00Z'
-        duration:
-          type: integer
-          format: int32
-          minimum: 1
-          description: >-
-            Estimated minutes per hearing. Sum the NHMC duration components in
-            minutes. An hour is 60 minutes, a court day (1 DAYS) is 360 minutes
-            and a five-day court week (1 WEEKS) is 1800 minutes.
-          example: 20
 
     BatchSubmission:
       type: object
@@ -1027,8 +1017,8 @@ components:
         one of the submitted and defined short codes is AECB (case-insensitive), the
         service returns 400 TEMPLATE_INVALID in every mode.
         AECB's NHMC child must specify hearing type, courthouse, date, time and estimated
-        duration. The date, selected hearing time in Europe/London and duration must
-        match the selection. The courthouse must be reference data's name (oucodeL3Name)
+        duration, which must be more than zero. The date and the selected hearing time in
+        Europe/London must match the selection. The courthouse must be reference data's name (oucodeL3Name)
         for the session's OU code, ignoring case and surrounding spaces. Court Scheduler's
         own copy of the court name is not used.
         The service supplies bookingReference. Supplying it in the template fails

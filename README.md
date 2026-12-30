@@ -45,15 +45,15 @@ up between the search and the reservation.
 Name the courthouse in the NHMC prompt as reference data names the court for the session's OU code.
 
 Send the clerk's chosen hearing time. A session from 10:00 to 13:00 accepts 10:00 and 11:00
-but excludes 13:00. Send the estimate in minutes using a six-hour court day and a five-day
-week. The NHMC values `1 DAYS` and `1 WEEKS` correspond to 360 and 1800 minutes respectively.
+but excludes 13:00. The length of the next hearing comes from the NHMC estimated duration prompt,
+which is still required. Neither it nor a number of slots goes in `aecSession`: the service reserves
+one slot for each hearing taken.
 
 ```json
 {
   "aecSession": {
     "courtScheduleId": "3f1b6c2e-8a4d-4e7b-9c1a-2d5e6f7a8b9c",
-    "hearingStartTime": "2027-01-20T11:00:00Z",
-    "duration": 20
+    "hearingStartTime": "2027-01-20T11:00:00Z"
   }
 }
 ```

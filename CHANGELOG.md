@@ -17,7 +17,6 @@
 - The NHMC courthouse must be reference data's name for the session's OU code. A session
   with no OU code, or one reference data does not hold, returns 502 `DEPENDENCY_FAILED`.
 - Hearing starts may fall anywhere from the session start up to but excluding its end.
-  The estimated duration uses six-hour court days and five-day weeks.
 
 ## [0.4.0]
 
