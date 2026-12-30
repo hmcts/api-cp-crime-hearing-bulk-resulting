@@ -299,7 +299,8 @@ paths:
             follow. The template checks come last, AECB_NOT_SUPPORTED before
             TEMPLATE_INVALID. AECB_NOT_SUPPORTED covers unsupported
             next-hearing lines (NEXT_HEARING_RESULT). Only AECB with its NHMC child is
-            supported. TEMPLATE_INVALID covers non-bulk or financial results, invalid
+            supported. TEMPLATE_INVALID covers non-bulk or financial results, an
+            AECB line without its own NHMC child, broken links in an AECB template, invalid
             AECB prompts and disagreement on AECB between a submitted short code and
             its definition in any mode. Other template checks refuse in enforce mode.
             NHMC is exempt from the bulk result group check only as a child of AECB.
@@ -875,9 +876,9 @@ components:
       description: >-
         The template check mode in force when the batch was submitted. The bulk checks
         (NOT_BULK_RESULT, FINANCIAL_RESULT, NEXT_HEARING_RESULT) refuse a template in
-        every mode. The AECB short code and prompt requirements also apply in every
-        mode. Other checks refuse in enforce, log and count failures in log-only,
-        and are skipped in off.
+        every mode. The AECB short code, NHMC child, template link and prompt
+        requirements also apply in every mode. Other checks refuse in enforce, log and
+        count failures in log-only, and are skipped in off.
 
     TemplateCheck:
       type: string
@@ -895,9 +896,12 @@ components:
         NEXT_HEARING_RESULT are bulk checks, made in every template check mode.
         LINE_FIELD, PROMPT, PROMPT_VALUE and STRUCTURE compare the template with
         reference data for the hearing date, and TEMPLATE_LINK checks the template's own
-        links. These checks run in enforce and log-only. Two rules always apply,
+        links. These checks run in enforce and log-only. Some rules always apply,
         including in off. A disagreement on whether a line is AECB is a LINE_FIELD
-        problem on shortCode. Mandatory AECB prompt checks also apply.
+        problem on shortCode. When the template has an AECB line, each AECB line must have
+        its own NHMC child (STRUCTURE on childLineIds), the child's submitted short code and
+        definition must both be NHMC (LINE_FIELD on shortCode), the template's links must
+        hold (TEMPLATE_LINK), and the mandatory AECB prompt checks apply.
 
     TemplatePrompt:
       type: object
@@ -950,7 +954,9 @@ components:
           description: Template-local id, unique within the template
         childLineIds:
           type: array
-          description: The lineIds of this line's child lines
+          description: >-
+            The lineIds of this line's child lines. An AECB line must hold exactly one, that
+            of an NHMC line that no other line links to, in every template check mode.
           items:
             type: string
             format: uuid

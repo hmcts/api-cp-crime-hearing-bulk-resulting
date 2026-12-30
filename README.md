@@ -42,6 +42,10 @@ hearings selected. Start the search from the day after the hearing date, or from
 later. An earlier session is refused with `400 SESSION_DATE_NOT_ALLOWED`. A session can still fill
 up between the search and the reservation.
 
+Give every AECB line its own NHMC line, and name that line's `lineId` as the only entry in the AECB
+line's `childLineIds`. Every validation mode refuses a missing or shared child with
+`400 TEMPLATE_INVALID`.
+
 Name the courthouse in the NHMC prompt as reference data names the court for the session's OU code.
 
 Send the clerk's chosen hearing time. A session from 10:00 to 13:00 accepts 10:00 and 11:00

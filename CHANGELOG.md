@@ -14,6 +14,8 @@
   preserves that priority. Changing the session with the same `bulkId` returns 409.
 - `AECB_NOT_SUPPORTED` now covers unsupported next-hearing lines. Every validation mode
   checks AECB prompts and compares each line's AECB short code with its definition.
+- Each AECB line must link to exactly one NHMC line of its own through `childLineIds`. Every
+  validation mode checks this, and the template's links, when the template has an AECB line.
 - The NHMC courthouse must be reference data's name for the session's OU code. A session
   with no OU code, or one reference data does not hold, returns 502 `DEPENDENCY_FAILED`.
 - Hearing starts may fall anywhere from the session start up to but excluding its end.
