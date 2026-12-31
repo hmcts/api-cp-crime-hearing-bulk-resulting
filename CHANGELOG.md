@@ -4,16 +4,19 @@
 
 ### Added
 - `POST /batches` accepts AECB with an NHMC child and a single `aecSession` for the batch.
-  `SessionCheckProblem` describes session refusals before acceptance.
-- Support clients must handle the new `BatchHearingStep` value `RESERVE` and
-  `BatchHearingStatus` value `SLOTS_UNAVAILABLE`. The latter sets `failedToShare` in search.
+- **Breaking** `POST /batches` 400: new variant `SessionCheckProblem`, for session refusals
+  before acceptance.
+- **Breaking** `BatchHearingStep` gains `RESERVE` and `BatchHearingStatus` gains
+  `SLOTS_UNAVAILABLE`. The latter sets `failedToShare` in search.
 
 ### Changed
+- **Breaking** AECB sent without `aecSession` returns `INVALID_REQUEST` instead of
+  `AECB_NOT_SUPPORTED`.
 - AECB accepts up to 100 hearings within the configured limit. Slot allocation follows
   the first accepted submission's hearing order. Reordering hearing ids on replay
   preserves that priority. Changing the session with the same `bulkId` returns 409.
 - `AECB_NOT_SUPPORTED` now covers unsupported next-hearing lines. Every validation mode
-  checks AECB prompts and compares each line's AECB short code with its definition.
+  checks NHMC prompts and compares each line's AECB short code with its definition.
 - Each AECB line must link to exactly one NHMC line of its own through `childLineIds`. Every
   validation mode checks this, and the template's links, when the template has an AECB line.
 - The NHMC courthouse must be reference data's name for the session's OU code. A session

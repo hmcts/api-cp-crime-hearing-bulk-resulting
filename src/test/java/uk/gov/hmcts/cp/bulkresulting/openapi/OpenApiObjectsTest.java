@@ -147,7 +147,7 @@ class OpenApiObjectsTest {
                 .anyMatch(Map.of("$ref", "#/components/schemas/SessionCheckProblem")::equals);
         assertThat(SessionCheckProblem.CodeEnum.values())
                 .extracting(SessionCheckProblem.CodeEnum::getValue)
-                .containsExactly("SESSION_NOT_FOUND", "SESSION_INACTIVE", "SESSION_NOT_MAGISTRATES",
+                .containsExactly("SESSION_NOT_FOUND", "SESSION_NOT_MAGISTRATES",
                         "SESSION_NOT_SLOT_BASED", "SESSION_DATE_NOT_ALLOWED", "SESSION_TIME_MISMATCH");
     }
 

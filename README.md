@@ -40,7 +40,9 @@ one of the two codes identifies AECB, the service returns `400 TEMPLATE_INVALID`
 To offer sessions, search listing's `hearingSlots` with `minAvailableSlots` set to the number of
 hearings selected. Start the search from the day after the hearing date, or from today if that is
 later. An earlier session is refused with `400 SESSION_DATE_NOT_ALLOWED`. A session can still fill
-up between the search and the reservation.
+up between the search and the reservation. `minAvailableSlots` has no effect until the
+courtscheduler and listing changes that support it are deployed: until then it is ignored, and the
+search also returns sessions with too few free slots.
 
 Give every AECB line its own NHMC line, and name that line's `lineId` as the only entry in the AECB
 line's `childLineIds`. Every validation mode refuses a missing or shared child with

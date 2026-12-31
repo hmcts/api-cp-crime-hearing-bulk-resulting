@@ -280,10 +280,10 @@ paths:
                 $ref: '#/components/schemas/BatchSubmitted'
         '400':
           description: >-
-            Refused. Nothing is stored and no hearing is taken. The first failed check
-            determines the code. INVALID_REQUEST covers a missing or unreadable body,
-            schema violations including undeclared properties, empty hearingIds or
-            template, repeated hearing ids, or aecSession missing or unexpected
+            Refused; nothing is stored and no hearing is taken. The checks run in this
+            order, and the first that refuses decides the code. INVALID_REQUEST covers a
+            missing or unreadable body, schema violations including undeclared properties,
+            empty hearingIds or template, repeated hearing ids, or aecSession missing or unexpected
             for the submitted short codes. BATCH_SIZE_EXCEEDED applies above maxBatchSize
             in GET /config or above 100 hearings for AECB. Next, COURT_NOT_FOUND
             (reference data answers 404, or
@@ -301,10 +301,12 @@ paths:
             next-hearing lines (NEXT_HEARING_RESULT). Only AECB with its NHMC child is
             supported. TEMPLATE_INVALID covers non-bulk or financial results, an
             AECB line without its own NHMC child, broken links in an AECB template, invalid
-            AECB prompts and disagreement on AECB between a submitted short code and
+            NHMC prompts and disagreement on AECB between a submitted short code and
             its definition in any mode. Other template checks refuse in enforce mode.
             NHMC is exempt from the bulk result group check only as a child of AECB.
-            Template refusals list the problems in templateProblems.
+            The body is the variant for its code: SubmitRequestProblem, HearingCheckProblem
+            (with hearingIds), SessionCheckProblem or TemplateRefusalProblem (with
+            templateProblems, which lists the problems).
           content:
             application/problem+json:
               schema:
@@ -901,7 +903,7 @@ components:
         problem on shortCode. When the template has an AECB line, each AECB line must have
         its own NHMC child (STRUCTURE on childLineIds), the child's submitted short code and
         definition must both be NHMC (LINE_FIELD on shortCode), the template's links must
-        hold (TEMPLATE_LINK), and the mandatory AECB prompt checks apply.
+        hold (TEMPLATE_LINK), and the mandatory NHMC prompt checks apply.
 
     TemplatePrompt:
       type: object
@@ -1023,10 +1025,12 @@ components:
         one of the submitted and defined short codes is AECB (case-insensitive), the
         service returns 400 TEMPLATE_INVALID in every mode.
         AECB's NHMC child must specify hearing type, courthouse, date, time and estimated
-        duration, which must be more than zero. The date and the selected hearing time in
-        Europe/London must match the selection. The courthouse must be reference data's name (oucodeL3Name)
-        for the session's OU code, ignoring case and surrounding spaces. Court Scheduler's
-        own copy of the court name is not used.
+        duration. The duration is one or more pairs of a whole number and a unit (MINUTES,
+        HOURS, DAYS or WEEKS), not all zero, for example "20 MINUTES". The date prompt must
+        be the session's date, and the time prompt must be hearingStartTime in
+        Europe/London. The courthouse must be reference data's name (oucodeL3Name) for the
+        session's OU code, ignoring case and surrounding spaces. Court Scheduler's own copy
+        of the court name is not used.
         The service supplies bookingReference. Supplying it in the template fails
         with TEMPLATE_INVALID. A property not declared here is refused with 400 INVALID_REQUEST.
       required:
@@ -1352,7 +1356,7 @@ components:
             UNAUTHENTICATED (401); INVALID_FILTER, INVALID_REQUEST,
             BUSINESS_TYPE_NOT_ALLOWED, BATCH_SIZE_EXCEEDED,
             COURT_NOT_FOUND, HEARING_NOT_FOUND, HEARING_NOT_AT_COURT, HEARING_NOT_ON_DATE,
-            HEARING_NOT_BULK_BUSINESS_TYPE, SESSION_NOT_FOUND, SESSION_INACTIVE,
+            HEARING_NOT_BULK_BUSINESS_TYPE, SESSION_NOT_FOUND,
             SESSION_NOT_MAGISTRATES, SESSION_NOT_SLOT_BASED, SESSION_DATE_NOT_ALLOWED,
             SESSION_TIME_MISMATCH, AECB_NOT_SUPPORTED and TEMPLATE_INVALID (400);
             DEPENDENCY_ACCESS_DENIED (403); BATCH_NOT_FOUND (404); NO_HEARINGS_TAKEN and
@@ -1410,9 +1414,9 @@ components:
     SessionCheckProblem:
       description: >-
         The first failed AECB session check, in enum order. The session must exist,
-        be active, be at a magistrates' court, be slot-based and meet the date rules
-        in AecSession. SESSION_TIME_MISMATCH means hearingStartTime is before
-        sessionStartTime, at or after sessionEndTime, or on a different UTC date
+        be at a magistrates' court, be slot-based and meet the date rules in AecSession.
+        An inactive session gives SESSION_NOT_FOUND. SESSION_TIME_MISMATCH means
+        hearingStartTime is before sessionStartTime, at or after sessionEndTime, or on a different UTC date
         from sessionDate. Times are compared as instants. Free capacity is checked
         after acceptance.
       allOf:
@@ -1425,7 +1429,6 @@ components:
               type: string
               enum:
                 - SESSION_NOT_FOUND
-                - SESSION_INACTIVE
                 - SESSION_NOT_MAGISTRATES
                 - SESSION_NOT_SLOT_BASED
                 - SESSION_DATE_NOT_ALLOWED
