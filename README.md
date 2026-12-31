@@ -44,9 +44,9 @@ up between the search and the reservation. `minAvailableSlots` has no effect unt
 courtscheduler and listing changes that support it are deployed: until then it is ignored, and the
 search also returns sessions with too few free slots.
 
-Give every AECB line its own NHMC line, and name that line's `lineId` as the only entry in the AECB
-line's `childLineIds`. Every validation mode refuses a missing or shared child with
-`400 TEMPLATE_INVALID`.
+Send only one AECB line in a template. Give it its own NHMC line, and name that line's `lineId` as the
+only entry in the AECB line's `childLineIds`. Every validation mode refuses a second AECB line, or a
+missing or shared child, with `400 TEMPLATE_INVALID`.
 
 Leave `bookingReference` and `existingHearingId` out of the NHMC prompts, even when empty. The service
 supplies the first, and the second would point the result at a hearing that already exists. Every

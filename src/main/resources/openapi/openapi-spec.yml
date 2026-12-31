@@ -299,10 +299,10 @@ paths:
             follow. The template checks come last, AECB_NOT_SUPPORTED before
             TEMPLATE_INVALID. AECB_NOT_SUPPORTED covers unsupported
             next-hearing lines (NEXT_HEARING_RESULT). Only AECB with its NHMC child is
-            supported. TEMPLATE_INVALID covers non-bulk or financial results, an
-            AECB line without its own NHMC child, broken links in an AECB template, invalid
-            NHMC prompts and disagreement on AECB between a submitted short code and
-            its definition in any mode. Other template checks refuse in enforce mode.
+            supported. TEMPLATE_INVALID covers non-bulk or financial results, more
+            than one AECB line, an AECB line without its own NHMC child, broken links in an
+            AECB template, invalid NHMC prompts and disagreement on AECB between a submitted
+            short code and its definition in any mode. Other template checks refuse in enforce mode.
             NHMC is exempt from the bulk result group check only as a child of AECB.
             The body is the variant for its code: SubmitRequestProblem, HearingCheckProblem
             (with hearingIds), SessionCheckProblem or TemplateRefusalProblem (with
@@ -900,8 +900,9 @@ components:
         reference data for the hearing date, and TEMPLATE_LINK checks the template's own
         links. These checks run in enforce and log-only. Some rules always apply,
         including in off. A disagreement on whether a line is AECB is a LINE_FIELD
-        problem on shortCode. When the template has an AECB line, each AECB line must have
-        its own NHMC child (STRUCTURE on childLineIds), the child's submitted short code and
+        problem on shortCode. A template may have only one AECB line (STRUCTURE on
+        resultDefinitionId of each further one). When it has one, that line must have its
+        own NHMC child (STRUCTURE on childLineIds), the child's submitted short code and
         definition must both be NHMC (LINE_FIELD on shortCode), the template's links must
         hold (TEMPLATE_LINK), the mandatory NHMC prompt checks apply, and NHMC must not carry
         bookingReference or existingHearingId (PROMPT).
@@ -1025,7 +1026,8 @@ components:
         its resultDefinitionId on the hearing date, even without aecSession. If exactly
         one of the submitted and defined short codes is AECB (case-insensitive), the
         service returns 400 TEMPLATE_INVALID in every mode.
-        AECB's NHMC child must specify hearing type, courthouse, date, time and estimated
+        A template may have at most one AECB line; a second returns 400 TEMPLATE_INVALID in
+        every mode. AECB's NHMC child must specify hearing type, courthouse, date, time and estimated
         duration. The duration is one or more pairs of a whole number and a unit (MINUTES,
         HOURS, DAYS or WEEKS), not all zero, for example "20 MINUTES". The date prompt must
         be the session's date, and the time prompt must be hearingStartTime in
@@ -1074,7 +1076,9 @@ components:
         template:
           type: array
           minItems: 1
-          description: The result lines to share on every hearing taken. Their order is significant.
+          description: >-
+            The result lines to share on every hearing taken. Their order is significant. At
+            most one may be AECB.
           items:
             $ref: '#/components/schemas/TemplateResultLine'
         attendanceType:

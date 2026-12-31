@@ -17,8 +17,9 @@
   preserves that priority. Changing the session with the same `bulkId` returns 409.
 - `AECB_NOT_SUPPORTED` now covers unsupported next-hearing lines. Every validation mode
   checks NHMC prompts and compares each line's AECB short code with its definition.
-- Each AECB line must link to exactly one NHMC line of its own through `childLineIds`. Every
-  validation mode checks this, and the template's links, when the template has an AECB line.
+- A template may have only one AECB line, and it must link to exactly one NHMC line of its own
+  through `childLineIds`. Every validation mode checks this, and the template's links, when the
+  template has an AECB line.
 - An NHMC line that carries a `bookingReference` or `existingHearingId` prompt returns
   `TEMPLATE_INVALID` in every validation mode.
 - The NHMC courthouse must be reference data's name for the session's OU code. A session
