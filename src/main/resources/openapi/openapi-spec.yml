@@ -903,7 +903,8 @@ components:
         problem on shortCode. When the template has an AECB line, each AECB line must have
         its own NHMC child (STRUCTURE on childLineIds), the child's submitted short code and
         definition must both be NHMC (LINE_FIELD on shortCode), the template's links must
-        hold (TEMPLATE_LINK), and the mandatory NHMC prompt checks apply.
+        hold (TEMPLATE_LINK), the mandatory NHMC prompt checks apply, and NHMC must not carry
+        bookingReference or existingHearingId (PROMPT).
 
     TemplatePrompt:
       type: object
@@ -1031,8 +1032,10 @@ components:
         Europe/London. The courthouse must be reference data's name (oucodeL3Name) for the
         session's OU code, ignoring case and surrounding spaces. Court Scheduler's own copy
         of the court name is not used.
-        The service supplies bookingReference. Supplying it in the template fails
-        with TEMPLATE_INVALID. A property not declared here is refused with 400 INVALID_REQUEST.
+        The service supplies bookingReference, and the next hearing is always a new one, so
+        an NHMC line must not carry a bookingReference or existingHearingId prompt, even an
+        empty one. Either fails with TEMPLATE_INVALID (PROMPT) in every mode. A property not
+        declared here is refused with 400 INVALID_REQUEST.
       required:
         - bulkId
         - courtCentreId

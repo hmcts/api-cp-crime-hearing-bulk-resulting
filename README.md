@@ -48,6 +48,10 @@ Give every AECB line its own NHMC line, and name that line's `lineId` as the onl
 line's `childLineIds`. Every validation mode refuses a missing or shared child with
 `400 TEMPLATE_INVALID`.
 
+Leave `bookingReference` and `existingHearingId` out of the NHMC prompts, even when empty. The service
+supplies the first, and the second would point the result at a hearing that already exists. Every
+validation mode refuses either with `400 TEMPLATE_INVALID`.
+
 Name the courthouse in the NHMC prompt as reference data names the court for the session's OU code.
 
 Send the clerk's chosen hearing time. A session from 10:00 to 13:00 accepts 10:00 and 11:00
