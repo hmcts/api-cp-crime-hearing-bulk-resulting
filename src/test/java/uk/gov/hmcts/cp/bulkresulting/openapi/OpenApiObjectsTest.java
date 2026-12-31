@@ -6,6 +6,7 @@ import uk.gov.hmcts.cp.bulkresulting.openapi.api.BatchesApi;
 import uk.gov.hmcts.cp.bulkresulting.openapi.api.ConfigApi;
 import uk.gov.hmcts.cp.bulkresulting.openapi.api.HearingsApi;
 import uk.gov.hmcts.cp.bulkresulting.openapi.api.RootApi;
+import uk.gov.hmcts.cp.bulkresulting.openapi.model.AecSession;
 import uk.gov.hmcts.cp.bulkresulting.openapi.model.AttendanceType;
 import uk.gov.hmcts.cp.bulkresulting.openapi.model.BatchHearing;
 import uk.gov.hmcts.cp.bulkresulting.openapi.model.BatchHearingStatus;
@@ -23,6 +24,7 @@ import uk.gov.hmcts.cp.bulkresulting.openapi.model.HearingOffence;
 import uk.gov.hmcts.cp.bulkresulting.openapi.model.HearingSearchResponse;
 import uk.gov.hmcts.cp.bulkresulting.openapi.model.NotTakenBatchHearing;
 import uk.gov.hmcts.cp.bulkresulting.openapi.model.Problem;
+import uk.gov.hmcts.cp.bulkresulting.openapi.model.SessionCheckProblem;
 import uk.gov.hmcts.cp.bulkresulting.openapi.model.SubmitRequestProblem;
 import uk.gov.hmcts.cp.bulkresulting.openapi.model.TakenBatchHearing;
 import uk.gov.hmcts.cp.bulkresulting.openapi.model.TemplatePrompt;
@@ -32,6 +34,7 @@ import uk.gov.hmcts.cp.bulkresulting.openapi.model.TemplateValidationMode;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
@@ -114,7 +117,38 @@ class OpenApiObjectsTest {
                 .extracting(BatchHearingStatus::getValue)
                 .containsExactly("PENDING", "IN_PROGRESS", "UNCONFIRMED", "SUCCESS", "SHARED_ELSEWHERE",
                         "NOT_ELIGIBLE", "DRAFT_IN_PROGRESS", "CONFLICT", "VALIDATION_FAILED", "TECHNICAL_FAILURE",
-                        "NOT_SHARED");
+                        "NOT_SHARED", "SLOTS_UNAVAILABLE");
+    }
+
+    @Test
+    void aec_session_should_be_optional_with_two_required_fields_when_present() throws IOException {
+        final Map<String, Object> schemas = child(child(loadSpec(), "components"), "schemas");
+        final Map<String, Object> batch = child(schemas, "BatchSubmission");
+        assertThat(batch.get("required")).isEqualTo(
+                List.of("bulkId", "courtCentreId", "hearingDate", "hearingIds", "template"));
+        final Map<String, Object> session = child(schemas, "AecSession");
+        assertThat(session.get("additionalProperties")).isEqualTo(false);
+        assertThat(session.get("required")).isEqualTo(List.of("courtScheduleId", "hearingStartTime"));
+        final Map<String, Object> fields = child(session, "properties");
+        assertThat(fields).containsOnlyKeys("courtScheduleId", "hearingStartTime");
+        assertThat(BatchSubmission.builder().build().getAecSession()).isNull();
+
+        final AecSession selected = AecSession.builder().courtScheduleId(UUID.randomUUID())
+                .hearingStartTime(Instant.parse("2027-01-20T10:00:00Z")).build();
+        assertThat(BatchSubmission.builder().aecSession(selected).build().getAecSession()).isEqualTo(selected);
+    }
+
+    @Test
+    void session_refusals_should_be_a_distinct_submit_problem() throws IOException {
+        final Map<String, Object> post = child(child(child(loadSpec(), "paths"), "/batches"), "post");
+        final Map<String, Object> badRequest = child(child(post, "responses"), "400");
+        final Map<String, Object> problem = child(child(badRequest, "content"), "application/problem+json");
+        assertThat((List<?>) child(problem, "schema").get("oneOf"))
+                .anyMatch(Map.of("$ref", "#/components/schemas/SessionCheckProblem")::equals);
+        assertThat(SessionCheckProblem.CodeEnum.values())
+                .extracting(SessionCheckProblem.CodeEnum::getValue)
+                .containsExactly("SESSION_NOT_FOUND", "SESSION_NOT_MAGISTRATES",
+                        "SESSION_NOT_SLOT_BASED", "SESSION_DATE_NOT_ALLOWED", "SESSION_TIME_MISMATCH");
     }
 
     @Test
@@ -154,6 +188,7 @@ class OpenApiObjectsTest {
 
     @Test
     void taken_batch_hearing_step_should_be_the_step_enum() throws NoSuchFieldException {
+        assertThat(BatchHearingStep.fromValue("RESERVE")).isEqualTo(BatchHearingStep.RESERVE);
         assertThat(TakenBatchHearing.class.getDeclaredField("step").getType()).isEqualTo(BatchHearingStep.class);
         assertThat(BatchHearing.class).isInterface();
         assertThat(BatchHearing.class).isAssignableFrom(TakenBatchHearing.class);
